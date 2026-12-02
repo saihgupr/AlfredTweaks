@@ -671,7 +671,6 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
 @interface ATTweaksViewController ()
 @property (nonatomic, weak) NSWindow *translucentWindow;
 @property (nonatomic, assign) BOOL savedWindowOpaque;
-@property (nonatomic, strong) NSColor *savedWindowBackground;
 @end
 
 @implementation ATTweaksViewController
@@ -695,23 +694,20 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
 
     self.translucentWindow = window;
     self.savedWindowOpaque = window.isOpaque;
-    self.savedWindowBackground = window.backgroundColor;
 
+    /* Only the window opacity changes: keeping Alfred's default background
+       lets the title bar draw its normal light/dark material. */
     [window setOpaque:NO];
-    window.backgroundColor = [NSColor clearColor];
     at_log(@"Tweaks window made translucent");
 }
 
 - (void)restoreTranslucentWindow
 {
     NSWindow *window = self.translucentWindow;
-    if (window) {
+    if (window)
         [window setOpaque:self.savedWindowOpaque];
-        window.backgroundColor = self.savedWindowBackground ?: [NSColor windowBackgroundColor];
-    }
 
     self.translucentWindow = nil;
-    self.savedWindowBackground = nil;
     self.savedWindowOpaque = NO;
     at_log(@"Tweaks window opacity restored");
 }
