@@ -90,8 +90,8 @@ static NSDictionary *df_default_config(void)
         ],
         @"headroomMultiplier" : @8,
         @"debugLog" : @NO,
-        @"enabled" : @YES,
-        @"excludeEnabled" : @YES
+        @"excludeEnabled" : @YES,
+        @"tweaks" : @{ @"depthFilter" : @{ @"enabled" : @NO } }
     };
 }
 
@@ -147,8 +147,19 @@ static DFConfig *df_parse_config(NSDictionary *json)
     if ([value isKindOfClass:[NSNumber class]])
         cfg->debugLog = [value boolValue] ? 1 : 0;
 
+    /* Per-tweak switches live under "tweaks"; "enabled" at the top level is
+       the pre-Tweaks-pane spelling and still works as a fallback. */
     value = json[@"enabled"];
-    cfg->enabled = [value isKindOfClass:[NSNumber class]] ? ([value boolValue] ? 1 : 0) : 1;
+    id tweaks = json[@"tweaks"];
+    if ([tweaks isKindOfClass:[NSDictionary class]]) {
+        id depthFilter = ((NSDictionary *)tweaks)[@"depthFilter"];
+        if ([depthFilter isKindOfClass:[NSDictionary class]]) {
+            id enabled = ((NSDictionary *)depthFilter)[@"enabled"];
+            if ([enabled isKindOfClass:[NSNumber class]])
+                value = enabled;
+        }
+    }
+    cfg->enabled = [value isKindOfClass:[NSNumber class]] ? ([value boolValue] ? 1 : 0) : 0;
 
     value = json[@"excludeEnabled"];
     cfg->excludeEnabled = [value isKindOfClass:[NSNumber class]] ? ([value boolValue] ? 1 : 0) : 1;

@@ -5,6 +5,18 @@ Small tweaks for Alfred 6, injected as dylibs and driven from a native
 
 ## Tweaks
 
+Each tweak is a card in the pane with its own switch. Tweaks default to off;
+flipping the switch edits `tweaks.<id>.enabled` in the config file and the
+filter process picks it up on the next search.
+
+The pane also has a **Tab icon** picker: one hand-drawn glyph matching the
+mockup (`sparkle`) plus five SF Symbols (`sparkle` was hand-drawn to match the
+design; the rest are native: `sparkles`, `sparkle`, `wand.and.stars`,
+`wrench.and.screwdriver`, `slider.horizontal.3`). Size (16–36) and left/right
+nudge (−10…10) sliders apply live, and **Copy** puts the current settings on the
+clipboard as JSON. Picking writes `tabIcon` / `tabIconSize` / `tabIconOffsetX`
+to the config and repaints the sidebar item immediately.
+
 ### File search depth filter
 
 Filters Alfred's file-search results by folder depth and by excluded path
@@ -37,6 +49,9 @@ UI (`libAlfredTweaksUI.dylib`, Alfred Preferences process):
   `advanced`.
 - `ATTweaksViewController` — the pane, conforming to the `AlfredPreferencesTab`
   protocol (`-view`).
+- `-[AlfredPreferencesTabBarItem drawRect:]` — paints the tab's sparkles glyph.
+  Alfred's style kit has no such image name, so the item is created with a name
+  that resolves to nothing and the glyph is drawn over the item's icon slot.
 
 ## Config
 
@@ -45,7 +60,10 @@ change (checked at most every 200 ms). The Tweaks pane edits this file.
 
 ```json
 {
-  "enabled": true,
+  "tweaks": { "depthFilter": { "enabled": false } },
+  "tabIcon": "sparkle",
+  "tabIconSize": 30,
+  "tabIconOffsetX": 0,
   "maxDepth": 4,
   "rootOverrides": [{ "path": "/Users/you/Code", "maxDepth": 5, "relative": false }],
   "excludeEnabled": true,
@@ -59,15 +77,18 @@ change (checked at most every 200 ms). The Tweaks pane edits this file.
 `maxDepth` counts from `/`: `/Users/you` is 2, `/Users/you/file.txt` is 3.
 `rootOverrides` use an absolute depth unless `"relative": true`, which counts
 from that folder. `allowPrefixes` always win; paths under them are never dropped.
-`enabled: false` keeps everything, `excludeEnabled: false` keeps depth filtering
-but ignores the component list. `ALFRED_DEPTH_FILTER_CONFIG` overrides the path
-(used by the tests).
+`tweaks.depthFilter.enabled` is the filter's switch and starts `false`, so a
+fresh install changes nothing until it is turned on. A top-level `"enabled"`
+from older configs is still honored as a fallback. `excludeEnabled: false`
+keeps depth filtering but ignores the component list.
+`ALFRED_DEPTH_FILTER_CONFIG` overrides the path (used by the tests).
 
 ## Build and install
 
 ```sh
 make            # build/libAlfredDepthFilter.dylib, build/libAlfredTweaksUI.dylib
 make test       # path logic + swizzle tests
+make ui-test    # renders the pane to /tmp/alfred-tweaks-pane.png
 scripts/install.sh
 ```
 

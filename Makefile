@@ -49,7 +49,13 @@ test: $(BUILD)/test_path $(DYLIB) $(BUILD)/test_host
 $(BUILD)/test_host: tests/test_host.m | $(BUILD)
 	$(CC) -fobjc-arc $(SYSROOT) $(MIN_OS) -framework Foundation -o $@ $<
 
+$(BUILD)/test_ui: tests/test_ui.m | $(BUILD)
+	$(CC) -fobjc-arc $(SYSROOT) $(MIN_OS) -framework Cocoa -o $@ $<
+
+ui-test: $(BUILD)/test_ui $(UI_DYLIB)
+	./$(BUILD)/test_ui $(UI_DYLIB) /tmp/alfred-tweaks-pane.png
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test clean
+.PHONY: all test ui-test clean

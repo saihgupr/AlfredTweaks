@@ -55,6 +55,20 @@ int main(int argc, char **argv)
             return 2;
         }
 
+        /* Tweaks default to off, so switch the depth filter on explicitly. */
+        NSDictionary *enabled = @{
+            @"maxDepth" : @4,
+            @"excludePathComponents" : @[ @"node_modules" ],
+            @"allowPrefixes" : @[ @"/Applications" ],
+            @"headroomMultiplier" : @8,
+            @"tweaks" : @{ @"depthFilter" : @{ @"enabled" : @YES } }
+        };
+        NSData *enabledData = [NSJSONSerialization dataWithJSONObject:enabled options:0 error:NULL];
+        check([enabledData writeToFile:configPath atomically:YES], "config written");
+
+        /* The dylib rate-limits the mtime stat to once per 200 ms. */
+        usleep(300000);
+
         AlfredMetadataQuerier *querier = [AlfredMetadataQuerier new];
 
         NSArray *input = @[
