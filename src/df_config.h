@@ -13,6 +13,8 @@ typedef struct {
     int maxDepth;
     int headroom;
     int debugLog;
+    int enabled;
+    int excludeEnabled;
     DFRoot *roots;
     int rootCount;
     char **exclude;
@@ -30,5 +32,8 @@ int df_path_allowed(const char *path, const DFConfig *cfg);
 /* Implemented in depthfilter.m; defined here so the MDQuery layer can use them. */
 DFConfig *df_current_config(void);
 void df_debug_log_path(const char *path, int kept);
+
+/* Last query's kept/total counts, for the preferences UI. */
+void df_stats_write(long kept, long total);
 
 #endif

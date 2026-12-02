@@ -2,6 +2,7 @@ CC      ?= clang
 ARCH    ?= arm64
 BUILD   := build
 DYLIB   := $(BUILD)/libAlfredDepthFilter.dylib
+UI_DYLIB := $(BUILD)/libAlfredTweaksUI.dylib
 MIN_OS  := -mmacosx-version-min=12.0
 WARN    := -Wall -Wextra -Wno-unused-parameter
 
@@ -11,7 +12,7 @@ SDK ?= $(shell sdk=$$(xcode-select -p)/Platforms/MacOSX.platform/Developer/SDKs/
 	if [ -d "$$sdk" ]; then echo "$$sdk"; else xcrun --sdk macosx --show-sdk-path; fi)
 SYSROOT := -isysroot $(SDK)
 
-all: $(DYLIB)
+all: $(DYLIB) $(UI_DYLIB)
 
 $(BUILD):
 	@mkdir -p $(BUILD)
@@ -29,6 +30,14 @@ $(DYLIB): $(BUILD)/df_path.o $(BUILD)/df_mdquery.o $(BUILD)/depthfilter.o
 	$(CC) -arch $(ARCH) -dynamiclib $(SYSROOT) $(MIN_OS) \
 		-install_name @rpath/libAlfredDepthFilter.dylib \
 		-framework Foundation -framework CoreServices -o $@ $^
+
+$(BUILD)/at_ui.o: src/at_ui.m | $(BUILD)
+	$(CC) -arch $(ARCH) -c -O2 $(WARN) $(SYSROOT) $(MIN_OS) -fobjc-arc -fmodules -o $@ $<
+
+$(UI_DYLIB): $(BUILD)/at_ui.o
+	$(CC) -arch $(ARCH) -dynamiclib $(SYSROOT) $(MIN_OS) \
+		-install_name @rpath/libAlfredTweaksUI.dylib \
+		-framework AppKit -framework Foundation -o $@ $^
 
 $(BUILD)/test_path: tests/test_path.c src/df_path.c src/df_config.h | $(BUILD)
 	$(CC) -O1 $(WARN) $(SYSROOT) $(MIN_OS) -Isrc -o $@ tests/test_path.c src/df_path.c

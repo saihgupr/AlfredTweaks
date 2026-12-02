@@ -57,6 +57,9 @@ int df_path_allowed(const char *path, const DFConfig *cfg)
     if (!cfg)
         return 1;
 
+    if (!cfg->enabled)
+        return 1;
+
     for (int i = 0; i < cfg->allowCount; i++)
         if (cfg->allow[i] && prefix_match(path, cfg->allow[i]))
             return 1;
@@ -76,10 +79,12 @@ int df_path_allowed(const char *path, const DFConfig *cfg)
             if (++depth > limit)
                 return 0;
 
-            for (int i = 0; i < cfg->excludeCount; i++) {
-                const char *ex = cfg->exclude[i];
-                if (ex && strlen(ex) == len && memcmp(seg, ex, len) == 0)
-                    return 0;
+            if (cfg->excludeEnabled) {
+                for (int i = 0; i < cfg->excludeCount; i++) {
+                    const char *ex = cfg->exclude[i];
+                    if (ex && strlen(ex) == len && memcmp(seg, ex, len) == 0)
+                        return 0;
+                }
             }
         }
 

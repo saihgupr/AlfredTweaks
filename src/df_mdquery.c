@@ -155,6 +155,8 @@ static void df_build_locked(MDQueryRef query)
     gCachedIndices = indices;
     gCachedCount = kept;
 
+    df_stats_write((long)kept, (long)total);
+
     os_log_info(gLog, "depth-filter: mdquery kept %ld of %ld", (long)kept, (long)total);
 }
 

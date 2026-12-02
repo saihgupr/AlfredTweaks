@@ -89,7 +89,9 @@ static NSDictionary *df_default_config(void)
             [home stringByAppendingPathComponent:@"Applications"]
         ],
         @"headroomMultiplier" : @8,
-        @"debugLog" : @NO
+        @"debugLog" : @NO,
+        @"enabled" : @YES,
+        @"excludeEnabled" : @YES
     };
 }
 
@@ -144,6 +146,12 @@ static DFConfig *df_parse_config(NSDictionary *json)
     value = json[@"debugLog"];
     if ([value isKindOfClass:[NSNumber class]])
         cfg->debugLog = [value boolValue] ? 1 : 0;
+
+    value = json[@"enabled"];
+    cfg->enabled = [value isKindOfClass:[NSNumber class]] ? ([value boolValue] ? 1 : 0) : 1;
+
+    value = json[@"excludeEnabled"];
+    cfg->excludeEnabled = [value isKindOfClass:[NSNumber class]] ? ([value boolValue] ? 1 : 0) : 1;
 
     cfg->excludeCount = df_string_list(json[@"excludePathComponents"], &cfg->exclude);
     cfg->allowCount = df_string_list(json[@"allowPrefixes"], &cfg->allow);
@@ -256,6 +264,23 @@ void df_debug_log_path(const char *path, int kept)
     if (!cfg || !cfg->debugLog || !path)
         return;
     df_log([NSString stringWithFormat:@"%s %s", kept ? "keep" : "drop", path]);
+}
+
+/* One small write per query; the AlfredTweaks pane reads it for its
+   "last search" summary. */
+void df_stats_write(long kept, long total)
+{
+    if (total <= 0)
+        return;
+
+    NSDictionary *stats = @{
+        @"kept" : @(kept),
+        @"total" : @(total),
+        @"dropped" : @(total - kept),
+        @"ts" : @([[NSDate date] timeIntervalSince1970])
+    };
+    NSData *data = [NSJSONSerialization dataWithJSONObject:stats options:0 error:NULL];
+    [data writeToFile:@"/tmp/alfred-depth-filter.stats.json" atomically:YES];
 }
 
 /* MARK: - result inspection */

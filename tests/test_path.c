@@ -24,6 +24,8 @@ int main(void)
         .maxDepth = 4,
         .headroom = 8,
         .debugLog = 0,
+        .enabled = 1,
+        .excludeEnabled = 1,
         .roots = roots,
         .rootCount = 2,
         .exclude = exclude,
@@ -31,6 +33,18 @@ int main(void)
         .allow = allow,
         .allowCount = 2,
     };
+
+    /* Disabled filter keeps everything, including excluded components. */
+    DFConfig off = cfg;
+    off.enabled = 0;
+    CHECK(df_path_allowed("/Users/you/a/b/c/d/e", &off) == 1);
+    CHECK(df_path_allowed("/Users/you/node_modules/x", &off) == 1);
+
+    /* Exclusions off still applies the depth limit. */
+    DFConfig noExclude = cfg;
+    noExclude.excludeEnabled = 0;
+    CHECK(df_path_allowed("/Users/you/node_modules/x", &noExclude) == 1);
+    CHECK(df_path_allowed("/Users/you/a/b/c", &noExclude) == 0);
 
     CHECK(df_depth_of("/") == 0);
     CHECK(df_depth_of("/Users") == 1);

@@ -5,6 +5,7 @@ set -euo pipefail
 
 APP="/Applications/Alfred 6.app"
 BIN="$APP/Contents/MacOS/Alfred"
+PREF_BIN="$APP/Contents/Preferences/Alfred Preferences.app/Contents/MacOS/Alfred Preferences"
 SUPPORT="$HOME/Library/Application Support/alfred-depth-filter"
 BACKUP="$SUPPORT/Alfred 6.app.backup"
 
@@ -15,6 +16,11 @@ fi
 
 if pgrep -f "$BIN" >/dev/null 2>&1; then
     echo "Alfred is running. Quit it and re-run." >&2
+    exit 1
+fi
+
+if pgrep -f "$PREF_BIN" >/dev/null 2>&1; then
+    echo "Alfred Preferences is open. Close its window and re-run." >&2
     exit 1
 fi
 
