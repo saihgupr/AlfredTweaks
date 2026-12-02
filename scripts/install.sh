@@ -91,6 +91,6 @@ Caveats:
 
 Config: ~/.config/alfred-depth-filter.json (created on first search)
 Log:    /tmp/alfred-depth-filter.log when "debugLog": true
-UI:     Alfred Preferences > Advanced > AlfredTweaks
+UI:     Alfred Preferences > Tweaks (below Advanced)
 Undo:   scripts/uninstall.sh
 EOF
