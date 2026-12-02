@@ -288,7 +288,6 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 @property (nonatomic, strong) NSTextField *descriptionLabel;
 @property (nonatomic, strong) NSImageView *iconView;
 @property (nonatomic, strong) NSSwitch *toggle;
-@property (nonatomic, strong) NSView *divider;
 @property (nonatomic, strong) NSTextField *depthCaption;
 @property (nonatomic, strong) NSTextField *depthField;
 @property (nonatomic, strong) NSStepper *stepper;
@@ -301,6 +300,8 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 @property (nonatomic, strong) ATCardView *card;
 @property (nonatomic, strong) ATCardView *revealCard;
 @property (nonatomic, strong) ATPanelView *panel;
+@property (nonatomic, strong) NSVisualEffectView *backdrop;
+@property (nonatomic, strong) NSView *backdropTint;
 - (void)refresh;
 - (void)relayout;
 @end
@@ -327,7 +328,6 @@ static const CGFloat kCardExpandedHeight = 112.0;
     self.descriptionLabel.frame = NSMakeRect(64, 34, width - 64 - 76, 15);
     self.toggle.frame = NSMakeRect(width - 16 - 38, 24, 38, 22);
 
-    self.divider.hidden = !open;
     self.depthCaption.hidden = !open;
     self.depthField.hidden = !open;
     self.stepper.hidden = !open;
@@ -336,12 +336,10 @@ static const CGFloat kCardExpandedHeight = 112.0;
     if (!open)
         return;
 
-    self.divider.frame = NSMakeRect(16, 61, width - 32, 1);
-
     self.depthCaption.frame = NSMakeRect(64, 74, 72, 16);
     self.depthField.frame = NSMakeRect(138, 71, 46, 22);
     self.stepper.frame = NSMakeRect(189, 69, 19, 25);
-    self.excludeBox.frame = NSMakeRect(268, 74, 210, 20);
+    self.excludeBox.frame = NSMakeRect(250, 74, 190, 20);
 }
 
 @end
@@ -482,11 +480,6 @@ static ATCardView *at_make_depth_card(ATController *controller)
     toggle.toolTip = @"Turn this tweak on or off";
     card.toggle = toggle;
 
-    NSView *divider = [[NSView alloc] initWithFrame:NSZeroRect];
-    divider.wantsLayer = YES;
-    divider.layer.backgroundColor = [NSColor colorWithWhite:1.0 alpha:0.08].CGColor;
-    card.divider = divider;
-
     card.depthCaption = at_label(@"Max depth", 12, at_secondary(), NO);
 
     NSTextField *field = [NSTextField textFieldWithString:@"4"];
@@ -509,7 +502,7 @@ static ATCardView *at_make_depth_card(ATController *controller)
     card.excludeBox = at_checkbox(@"Hide vendored folders", controller, @selector(depthChanged:));
     card.excludeBox.toolTip = @"node_modules, .git, Pods, .venv, __pycache__, target";
 
-    for (NSView *view in @[ icon, card.titleLabel, card.descriptionLabel, toggle, divider,
+    for (NSView *view in @[ icon, card.titleLabel, card.descriptionLabel, toggle,
                             card.depthCaption, card.depthField, card.stepper,
                             card.excludeBox ]) {
         [card addSubview:view];
@@ -574,6 +567,23 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     title.alignment = NSTextAlignmentCenter;
     subtitle.alignment = NSTextAlignmentCenter;
 
+    /* Same blurred, purple-tinted backdrop Alfred uses on the General tab. */
+    NSVisualEffectView *backdrop = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
+    backdrop.material = NSVisualEffectMaterialSidebar;
+    backdrop.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+    backdrop.state = NSVisualEffectStateFollowsWindowActiveState;
+    backdrop.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    self.backdrop = backdrop;
+
+    NSView *tint = [[NSView alloc] initWithFrame:NSZeroRect];
+    tint.wantsLayer = YES;
+    tint.layer.backgroundColor = [NSColor colorWithSRGBRed:0.282353
+                                                     green:0.0941176
+                                                      blue:0.419608
+                                                     alpha:0.3].CGColor;
+    tint.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    self.backdropTint = tint;
+
     self.panel = [[ATPanelView alloc] initWithFrame:NSZeroRect];
     self.card = at_make_depth_card(controller);
 
@@ -582,6 +592,8 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     self.revealController = revealController;
     self.revealCard = at_make_reveal_card(revealController);
 
+    [self addSubview:self.backdrop];
+    [self addSubview:self.backdropTint];
     [self addSubview:self.panel];
     [self addSubview:self.card];
     [self addSubview:self.revealCard];
@@ -601,7 +613,12 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     NSView *title = [self viewWithTag:1];
     NSView *subtitle = [self viewWithTag:2];
 
-    CGFloat column = MIN(560.0, width - 96.0);
+    self.backdrop.frame = self.bounds;
+    self.backdropTint.frame = self.bounds;
+
+    /* General's panel is about a quarter of the content width and its
+       centre sits at 38.5% of the content height. */
+    CGFloat column = MIN(456.0, width - 96.0);
     if (column < 320.0)
         column = MAX(280.0, width - 40.0);
     const CGFloat left = floor((width - column) / 2.0);
@@ -609,20 +626,23 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     const CGFloat headerHeight = 46.0;
     const CGFloat headerGap = 22.0;
     const CGFloat firstHeight = self.card.expanded ? kCardExpandedHeight : kCardCollapsedHeight;
-    const CGFloat total = headerHeight + headerGap + firstHeight + kCardCollapsedHeight;
+    const CGFloat panelHeight = firstHeight + kCardCollapsedHeight;
+    const CGFloat panelCentre = floor(NSHeight(self.bounds) * 0.385);
 
-    CGFloat top = floor((NSHeight(self.bounds) - total) / 2.0);
-    if (top < 32.0)
-        top = 32.0;
+    CGFloat cardTop = floor(panelCentre - panelHeight / 2.0);
+    CGFloat top = cardTop - headerHeight - headerGap;
+    if (top < 28.0) {
+        top = 28.0;
+        cardTop = top + headerHeight + headerGap;
+    }
 
     title.frame = NSMakeRect(left, top, column, 24);
     subtitle.frame = NSMakeRect(left, top + 26, column, 16);
 
-    const CGFloat cardTop = top + headerHeight + headerGap;
     self.card.frame = NSMakeRect(left, cardTop, column, firstHeight);
     self.revealCard.frame = NSMakeRect(left, cardTop + firstHeight, column, kCardCollapsedHeight);
 
-    self.panel.frame = NSMakeRect(left, cardTop, column, firstHeight + kCardCollapsedHeight);
+    self.panel.frame = NSMakeRect(left, cardTop, column, panelHeight);
     self.panel.dividerY = firstHeight;
     [self.panel setNeedsDisplay:YES];
 }
@@ -648,6 +668,12 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
 @interface ATTweaksViewController : NSViewController
 @end
 
+@interface ATTweaksViewController ()
+@property (nonatomic, weak) NSWindow *translucentWindow;
+@property (nonatomic, assign) BOOL savedWindowOpaque;
+@property (nonatomic, strong) NSColor *savedWindowBackground;
+@end
+
 @implementation ATTweaksViewController
 
 - (void)loadView
@@ -657,11 +683,63 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     self.view = view;
 }
 
+/* A non-opaque window lets the behind-window backdrop sample the desktop. */
+- (void)applyTranslucentWindow
+{
+    NSWindow *window = self.view.window;
+    if (!window || self.translucentWindow == window)
+        return;
+
+    if (self.translucentWindow)
+        [self restoreTranslucentWindow];
+
+    self.translucentWindow = window;
+    self.savedWindowOpaque = window.isOpaque;
+    self.savedWindowBackground = window.backgroundColor;
+
+    [window setOpaque:NO];
+    window.backgroundColor = [NSColor clearColor];
+    at_log(@"Tweaks window made translucent");
+}
+
+- (void)restoreTranslucentWindow
+{
+    NSWindow *window = self.translucentWindow;
+    if (window) {
+        [window setOpaque:self.savedWindowOpaque];
+        window.backgroundColor = self.savedWindowBackground ?: [NSColor windowBackgroundColor];
+    }
+
+    self.translucentWindow = nil;
+    self.savedWindowBackground = nil;
+    self.savedWindowOpaque = NO;
+    at_log(@"Tweaks window opacity restored");
+}
+
 - (void)viewWillAppear
 {
     [super viewWillAppear];
     if ([self.view isKindOfClass:[ATTweaksView class]])
         [(ATTweaksView *)self.view refresh];
+    [self applyTranslucentWindow];
+}
+
+- (void)viewDidAppear
+{
+    [super viewDidAppear];
+    [self applyTranslucentWindow];
+}
+
+- (void)viewWillDisappear
+{
+    [super viewWillDisappear];
+    [self restoreTranslucentWindow];
+}
+
+- (void)viewDidDisappear
+{
+    [super viewDidDisappear];
+    [self restoreTranslucentWindow];
 }
 
 @end
