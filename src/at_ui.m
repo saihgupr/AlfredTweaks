@@ -24,6 +24,7 @@ static NSString *const kConfigPath = @"~/.config/alfred-depth-filter.json";
 static NSString *const kUIDebugLog = @"/tmp/alfred-tweaks-ui.log";
 
 static NSString *const kDepthTweakID = @"depthFilter";
+static NSString *const kRevealTweakID = @"revealPath";
 static NSString *const kTabID = @"tweaks";
 
 static os_log_t gLog;
@@ -42,6 +43,7 @@ static NSString *at_tab_icon_name(void);
 
 @class ATTweaksViewController;
 @class ATTweaksView;
+@class ATToggleController;
 
 /* MARK: - logging */
 
@@ -247,7 +249,9 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 
 @interface ATTweaksView : NSView
 @property (nonatomic, strong) ATController *controller;
+@property (nonatomic, strong) ATToggleController *revealController;
 @property (nonatomic, strong) ATCardView *card;
+@property (nonatomic, strong) ATCardView *revealCard;
 - (void)refresh;
 - (void)relayout;
 @end
@@ -383,6 +387,43 @@ static const CGFloat kCardExpandedHeight = 112.0;
 
 @end
 
+/* Cards without extra settings only need a switch. */
+@interface ATToggleController : NSObject
+@property (nonatomic, weak) ATCardView *card;
+@property (nonatomic, weak) ATTweaksView *pane;
+@end
+
+@implementation ATToggleController
+
+- (void)refresh
+{
+    if (!self.card)
+        return;
+
+    NSMutableDictionary *config = at_config();
+    self.card.toggle.state = at_tweak_enabled(config, self.card.tweakID)
+        ? NSControlStateValueOn
+        : NSControlStateValueOff;
+    self.card.expanded = NO;
+    [self.pane relayout];
+}
+
+- (void)toggleChanged:(id)sender
+{
+    if (!self.card)
+        return;
+
+    NSMutableDictionary *config = at_config();
+    at_set_tweak_enabled(config, self.card.tweakID,
+                         self.card.toggle.state == NSControlStateValueOn);
+    if (!at_save(config))
+        at_log(@"could not save the config file");
+
+    [self refresh];
+}
+
+@end
+
 static ATCardView *at_make_depth_card(ATController *controller)
 {
     ATCardView *card = [[ATCardView alloc] initWithFrame:NSMakeRect(0, 0, 780, kCardCollapsedHeight)];
@@ -441,6 +482,34 @@ static ATCardView *at_make_depth_card(ATController *controller)
     return card;
 }
 
+static ATCardView *at_make_reveal_card(ATToggleController *controller)
+{
+    ATCardView *card = [[ATCardView alloc] initWithFrame:NSMakeRect(0, 0, 780, kCardCollapsedHeight)];
+    card.tweakID = kRevealTweakID;
+
+    NSImageView *icon = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, 36, 36)];
+    icon.image = at_symbol(@"folder", 17, NSFontWeightMedium,
+                           [NSColor colorWithWhite:0.86 alpha:1.0]);
+    icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+    card.iconView = icon;
+
+    card.titleLabel = at_label(@"Finder Path in ⌘ Subtitle", 13, at_primary(), YES);
+    card.descriptionLabel = at_label(@"Shows the file path while ⌘ is held on a result.",
+                                     11, at_secondary(), NO);
+
+    NSSwitch *toggle = [[NSSwitch alloc] initWithFrame:NSMakeRect(0, 0, 38, 22)];
+    toggle.target = controller;
+    toggle.action = @selector(toggleChanged:);
+    toggle.toolTip = @"Turn this tweak on or off";
+    card.toggle = toggle;
+
+    for (NSView *view in @[ icon, card.titleLabel, card.descriptionLabel, toggle ])
+        [card addSubview:view];
+
+    controller.card = card;
+    return card;
+}
+
 /* MARK: - Tweaks pane */
 
 @implementation ATTweaksView
@@ -468,11 +537,18 @@ static ATCardView *at_make_depth_card(ATController *controller)
 
     self.card = at_make_depth_card(controller);
 
+    ATToggleController *revealController = [ATToggleController new];
+    revealController.pane = self;
+    self.revealController = revealController;
+    self.revealCard = at_make_reveal_card(revealController);
+
     [self addSubview:title];
     [self addSubview:subtitle];
     [self addSubview:self.card];
+    [self addSubview:self.revealCard];
 
     [controller refresh];
+    [revealController refresh];
     return self;
 }
 
@@ -493,11 +569,13 @@ static ATCardView *at_make_depth_card(ATController *controller)
 
     CGFloat height = self.card.expanded ? kCardExpandedHeight : kCardCollapsedHeight;
     self.card.frame = NSMakeRect(40, 78, cardWidth, height);
+    self.revealCard.frame = NSMakeRect(40, 78 + height + 14, cardWidth, kCardCollapsedHeight);
 }
 
 - (void)refresh
 {
     [self.controller refresh];
+    [self.revealController refresh];
 }
 
 - (void)relayout
@@ -506,6 +584,8 @@ static ATCardView *at_make_depth_card(ATController *controller)
     [self layoutSubtreeIfNeeded];
     [self.card setNeedsLayout:YES];
     [self.card layoutSubtreeIfNeeded];
+    [self.revealCard setNeedsLayout:YES];
+    [self.revealCard layoutSubtreeIfNeeded];
 }
 
 @end
