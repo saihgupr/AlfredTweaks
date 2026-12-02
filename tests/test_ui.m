@@ -22,7 +22,11 @@ static NSBitmapImageRep *render(NSView *view, NSInteger width, NSInteger height)
     [NSGraphicsContext saveGraphicsState];
     [NSGraphicsContext setCurrentContext:context];
 
-    [[NSColor colorWithSRGBRed:0.137 green:0.133 blue:0.153 alpha:1.0] setFill];
+    /* Alfred's tinted visual-effect backdrop behind the tab content. */
+    [[NSColor colorWithSRGBRed:71.0 / 255.0
+                         green:55.0 / 255.0
+                          blue:81.0 / 255.0
+                         alpha:1.0] setFill];
     NSRectFill(NSMakeRect(0, 0, width, height));
     [view displayRectIgnoringOpacity:view.bounds inContext:context];
 

@@ -225,6 +225,54 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 
 /* MARK: - tweak card */
 
+/* The single translucent panel behind the tweak rows, like the one on
+   Alfred's General page. Dark and slightly transparent so the purple
+   backdrop shows through. */
+@interface ATPanelView : NSView
+@property (nonatomic, assign) CGFloat dividerY;
+@end
+
+@implementation ATPanelView
+
+- (BOOL)isFlipped
+{
+    return YES;
+}
+
+- (void)drawRect:(NSRect)dirtyRect
+{
+    NSRect bounds = self.bounds;
+    NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(bounds, 0.5, 0.5)
+                                                         xRadius:12
+                                                         yRadius:12];
+
+    [NSGraphicsContext saveGraphicsState];
+    NSShadow *shadow = [NSShadow new];
+    shadow.shadowColor = [NSColor colorWithWhite:0.0 alpha:0.20];
+    shadow.shadowBlurRadius = 18;
+    shadow.shadowOffset = NSMakeSize(0, 6);
+    [shadow set];
+    [[NSColor colorWithWhite:0.10 alpha:0.42] setFill];
+    [path fill];
+    [NSGraphicsContext restoreGraphicsState];
+
+    [[NSColor colorWithWhite:1.0 alpha:0.09] setStroke];
+    path.lineWidth = 1.0;
+    [path stroke];
+
+    CGFloat dividerY = self.dividerY;
+    if (dividerY > 4.0 && dividerY < NSHeight(bounds) - 4.0) {
+        NSBezierPath *divider = [NSBezierPath bezierPath];
+        [divider moveToPoint:NSMakePoint(16, floor(dividerY) + 0.5)];
+        [divider lineToPoint:NSMakePoint(NSWidth(bounds) - 16, floor(dividerY) + 0.5)];
+        [[NSColor colorWithWhite:1.0 alpha:0.075] setStroke];
+        divider.lineWidth = 1.0;
+        [divider stroke];
+    }
+}
+
+@end
+
 @class ATCardView;
 
 @interface ATController : NSObject
@@ -252,6 +300,7 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 @property (nonatomic, strong) ATToggleController *revealController;
 @property (nonatomic, strong) ATCardView *card;
 @property (nonatomic, strong) ATCardView *revealCard;
+@property (nonatomic, strong) ATPanelView *panel;
 - (void)refresh;
 - (void)relayout;
 @end
@@ -264,18 +313,6 @@ static const CGFloat kCardExpandedHeight = 112.0;
 - (BOOL)isFlipped
 {
     return YES;
-}
-
-- (void)drawRect:(NSRect)dirtyRect
-{
-    NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 0.5)
-                                                         xRadius:10
-                                                         yRadius:10];
-    [[NSColor colorWithWhite:1.0 alpha:0.055] setFill];
-    [path fill];
-    [[NSColor colorWithWhite:1.0 alpha:0.10] setStroke];
-    path.lineWidth = 1.0;
-    [path stroke];
 }
 
 - (void)layout
@@ -534,7 +571,10 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
                                      12, at_secondary(), NO);
     title.tag = 1;
     subtitle.tag = 2;
+    title.alignment = NSTextAlignmentCenter;
+    subtitle.alignment = NSTextAlignmentCenter;
 
+    self.panel = [[ATPanelView alloc] initWithFrame:NSZeroRect];
     self.card = at_make_depth_card(controller);
 
     ATToggleController *revealController = [ATToggleController new];
@@ -542,10 +582,11 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     self.revealController = revealController;
     self.revealCard = at_make_reveal_card(revealController);
 
-    [self addSubview:title];
-    [self addSubview:subtitle];
+    [self addSubview:self.panel];
     [self addSubview:self.card];
     [self addSubview:self.revealCard];
+    [self addSubview:title];
+    [self addSubview:subtitle];
 
     [controller refresh];
     [revealController refresh];
@@ -560,16 +601,30 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     NSView *title = [self viewWithTag:1];
     NSView *subtitle = [self viewWithTag:2];
 
-    title.frame = NSMakeRect(40, 26, 400, 24);
-    subtitle.frame = NSMakeRect(40, 54, width - 80, 16);
+    CGFloat column = MIN(560.0, width - 96.0);
+    if (column < 320.0)
+        column = MAX(280.0, width - 40.0);
+    const CGFloat left = floor((width - column) / 2.0);
 
-    CGFloat cardWidth = width - 80;
-    if (cardWidth > 820)
-        cardWidth = 820;
+    const CGFloat headerHeight = 46.0;
+    const CGFloat headerGap = 22.0;
+    const CGFloat firstHeight = self.card.expanded ? kCardExpandedHeight : kCardCollapsedHeight;
+    const CGFloat total = headerHeight + headerGap + firstHeight + kCardCollapsedHeight;
 
-    CGFloat height = self.card.expanded ? kCardExpandedHeight : kCardCollapsedHeight;
-    self.card.frame = NSMakeRect(40, 78, cardWidth, height);
-    self.revealCard.frame = NSMakeRect(40, 78 + height + 14, cardWidth, kCardCollapsedHeight);
+    CGFloat top = floor((NSHeight(self.bounds) - total) / 2.0);
+    if (top < 32.0)
+        top = 32.0;
+
+    title.frame = NSMakeRect(left, top, column, 24);
+    subtitle.frame = NSMakeRect(left, top + 26, column, 16);
+
+    const CGFloat cardTop = top + headerHeight + headerGap;
+    self.card.frame = NSMakeRect(left, cardTop, column, firstHeight);
+    self.revealCard.frame = NSMakeRect(left, cardTop + firstHeight, column, kCardCollapsedHeight);
+
+    self.panel.frame = NSMakeRect(left, cardTop, column, firstHeight + kCardCollapsedHeight);
+    self.panel.dividerY = firstHeight;
+    [self.panel setNeedsDisplay:YES];
 }
 
 - (void)refresh
