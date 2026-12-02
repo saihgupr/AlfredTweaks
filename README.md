@@ -10,12 +10,12 @@ flipping the switch edits `tweaks.<id>.enabled` in the config file and the
 filter process picks it up on the next search.
 
 The pane also has a **Tab icon** picker: one hand-drawn glyph matching the
-mockup (`sparkle`) plus five SF Symbols (`sparkle` was hand-drawn to match the
-design; the rest are native: `sparkles`, `sparkle`, `wand.and.stars`,
-`wrench.and.screwdriver`, `slider.horizontal.3`). Size (16–36) and left/right
-nudge (−10…10) sliders apply live, and **Copy** puts the current settings on the
-clipboard as JSON. Picking writes `tabIcon` / `tabIconSize` / `tabIconOffsetX`
-to the config and repaints the sidebar item immediately.
+mockup (`sparkle`) plus filled, bold SF Symbols: `sparkles`, `star.fill`,
+`bolt.fill`, `wrench.and.screwdriver.fill`, `gearshape.fill`, `lightbulb.fill`,
+`flag.fill`. Size (16–56), left/right nudge and up/down nudge (−24…24) sliders apply live, and
+**Copy** puts the current settings on the clipboard as JSON. Picking writes
+`tabIcon` / `tabIconSize` / `tabIconOffsetX` / `tabIconOffsetY` to the config and repaints the
+sidebar item immediately. Icons above ~40 pt overlap the tab label.
 
 ### File search depth filter
 
@@ -64,6 +64,7 @@ change (checked at most every 200 ms). The Tweaks pane edits this file.
   "tabIcon": "sparkle",
   "tabIconSize": 30,
   "tabIconOffsetX": 0,
+  "tabIconOffsetY": 0,
   "maxDepth": 4,
   "rootOverrides": [{ "path": "/Users/you/Code", "maxDepth": 5, "relative": false }],
   "excludeEnabled": true,
@@ -102,7 +103,7 @@ the original entitlements.
 
 - `~/.config/alfred-depth-filter.json` — settings.
 - `/tmp/alfred-depth-filter.log` — per-result keep/drop when `debugLog` is on.
-- `/tmp/alfred-depth-filter.stats.json` — last query's kept/total, shown in the pane.
+- `/tmp/alfred-depth-filter.stats.json` — last query's kept/total, written by the filter.
 - `/tmp/alfred-tweaks-ui.log` — UI dylib install/injection notes.
 
 ## Caveats

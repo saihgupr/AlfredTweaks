@@ -21,8 +21,6 @@
 #include <unistd.h>
 
 static NSString *const kConfigPath = @"~/.config/alfred-depth-filter.json";
-static NSString *const kStatsPath = @"/tmp/alfred-depth-filter.stats.json";
-static NSString *const kFilterLogPath = @"/tmp/alfred-depth-filter.log";
 static NSString *const kUIDebugLog = @"/tmp/alfred-tweaks-ui.log";
 
 static NSString *const kDepthTweakID = @"depthFilter";
@@ -36,6 +34,7 @@ static BOOL gAddedTab;
 static NSString *gTabIcon;
 static CGFloat gTabIconSize = 30.0;
 static CGFloat gTabIconOffset = 0.0;
+static CGFloat gTabIconOffsetY = 0.0;
 static __weak NSView *gTweaksItem;
 void ATDrawTabIcon(NSString *name, NSRect rect, BOOL yDown);
 static NSArray<NSString *> *at_icon_choices(void);
@@ -170,15 +169,6 @@ static BOOL at_save(NSDictionary *config)
     return written;
 }
 
-static NSDictionary *at_stats(void)
-{
-    NSData *data = [NSData dataWithContentsOfFile:kStatsPath];
-    if (!data)
-        return nil;
-    id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
-    return [object isKindOfClass:[NSDictionary class]] ? object : nil;
-}
-
 /* MARK: - drawing helpers */
 
 static NSColor *at_primary(void)
@@ -249,8 +239,10 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 @property (nonatomic, weak) ATTweaksView *pane;
 @property (nonatomic, weak) NSSlider *iconSizeSlider;
 @property (nonatomic, weak) NSSlider *iconOffsetSlider;
+@property (nonatomic, weak) NSSlider *iconVerticalSlider;
 @property (nonatomic, weak) NSTextField *iconSizeValue;
 @property (nonatomic, weak) NSTextField *iconOffsetValue;
+@property (nonatomic, weak) NSTextField *iconVerticalValue;
 @end
 
 @interface ATCardView : NSView
@@ -265,12 +257,7 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 @property (nonatomic, strong) NSTextField *depthCaption;
 @property (nonatomic, strong) NSTextField *depthField;
 @property (nonatomic, strong) NSStepper *stepper;
-@property (nonatomic, strong) NSTextField *depthHint;
 @property (nonatomic, strong) NSButton *excludeBox;
-@property (nonatomic, strong) NSButton *debugBox;
-@property (nonatomic, strong) NSTextField *statusLabel;
-@property (nonatomic, strong) NSButton *configButton;
-@property (nonatomic, strong) NSButton *logButton;
 @end
 
 @interface ATIconButton : NSButton
@@ -313,7 +300,7 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 @end
 
 static const CGFloat kCardCollapsedHeight = 68.0;
-static const CGFloat kCardExpandedHeight = 196.0;
+static const CGFloat kCardExpandedHeight = 112.0;
 
 @implementation ATCardView
 
@@ -350,12 +337,7 @@ static const CGFloat kCardExpandedHeight = 196.0;
     self.depthCaption.hidden = !open;
     self.depthField.hidden = !open;
     self.stepper.hidden = !open;
-    self.depthHint.hidden = !open;
     self.excludeBox.hidden = !open;
-    self.debugBox.hidden = !open;
-    self.statusLabel.hidden = !open;
-    self.configButton.hidden = !open;
-    self.logButton.hidden = !open;
 
     if (!open)
         return;
@@ -365,16 +347,7 @@ static const CGFloat kCardExpandedHeight = 196.0;
     self.depthCaption.frame = NSMakeRect(64, 74, 72, 16);
     self.depthField.frame = NSMakeRect(138, 71, 46, 22);
     self.stepper.frame = NSMakeRect(189, 69, 19, 25);
-    CGFloat configX = width - 16 - 104;
-    self.depthHint.frame = NSMakeRect(configX - 8 - 280, 74, 280, 16);
-    self.configButton.frame = NSMakeRect(configX, 69, 104, 24);
-
-    self.excludeBox.frame = NSMakeRect(64, 106, 210, 20);
-    self.debugBox.frame = NSMakeRect(286, 106, 110, 20);
-
-    CGFloat logX = width - 16 - 82;
-    self.statusLabel.frame = NSMakeRect(logX - 8 - 280, 107, 280, 16);
-    self.logButton.frame = NSMakeRect(logX, 103, 82, 24);
+    self.excludeBox.frame = NSMakeRect(268, 74, 210, 20);
 }
 
 @end
@@ -399,40 +372,15 @@ static const CGFloat kCardExpandedHeight = 196.0;
         excludeEnabled = exclude.boolValue;
     card.excludeBox.state = excludeEnabled ? NSControlStateValueOn : NSControlStateValueOff;
 
-    NSNumber *debug = config[@"debugLog"];
-    card.debugBox.state = [debug isKindOfClass:[NSNumber class]] && debug.boolValue
-        ? NSControlStateValueOn
-        : NSControlStateValueOff;
-
     NSInteger depth = [config[@"maxDepth"] integerValue];
     if (depth < 1)
         depth = 1;
     card.depthField.integerValue = depth;
     card.stepper.integerValue = depth;
 
-    card.statusLabel.stringValue = enabled ? [self summary] : @"Off — no results are filtered";
     [self updateIconPicker];
     [self syncIconControls];
     [self.pane relayout];
-}
-
-- (NSString *)summary
-{
-    NSMutableDictionary *config = at_config();
-    if (!at_tweak_enabled(config, kDepthTweakID))
-        return @"Off — no results are filtered";
-
-    NSDictionary *stats = at_stats();
-    if (!stats)
-        return @"No search since install";
-
-    double stamp = [stats[@"ts"] doubleValue];
-    if (stamp > 0 && [[NSDate date] timeIntervalSince1970] - stamp > 86400)
-        return @"No recent search";
-
-    long total = [stats[@"total"] longValue];
-    long kept = [stats[@"kept"] longValue];
-    return [NSString stringWithFormat:@"Last search: %ld shown, %ld hidden", kept, total - kept];
 }
 
 - (void)syncIconControls
@@ -442,16 +390,21 @@ static const CGFloat kCardExpandedHeight = 196.0;
 
     NSDictionary *config = at_config();
     NSInteger size = [config[@"tabIconSize"] integerValue];
-    if (size < 16 || size > 36)
+    if (size < 16 || size > 56)
         size = 30;
     NSInteger offset = [config[@"tabIconOffsetX"] integerValue];
-    if (offset < -10 || offset > 10)
+    if (offset < -24 || offset > 24)
         offset = 0;
+    NSInteger offsetY = [config[@"tabIconOffsetY"] integerValue];
+    if (offsetY < -24 || offsetY > 24)
+        offsetY = 0;
 
     self.iconSizeSlider.doubleValue = size;
     self.iconOffsetSlider.doubleValue = offset;
+    self.iconVerticalSlider.doubleValue = offsetY;
     self.iconSizeValue.stringValue = [NSString stringWithFormat:@"%ld", (long)size];
     self.iconOffsetValue.stringValue = [NSString stringWithFormat:@"%ld", (long)offset];
+    self.iconVerticalValue.stringValue = [NSString stringWithFormat:@"%ld", (long)offsetY];
 }
 
 - (void)iconSizeChanged:(id)sender
@@ -464,31 +417,41 @@ static const CGFloat kCardExpandedHeight = 196.0;
     [self saveIconSettings];
 }
 
+- (void)iconVerticalChanged:(id)sender
+{
+    [self saveIconSettings];
+}
+
 - (void)saveIconSettings
 {
     NSInteger size = lround(self.iconSizeSlider.doubleValue);
     NSInteger offset = lround(self.iconOffsetSlider.doubleValue);
+    NSInteger offsetY = lround(self.iconVerticalSlider.doubleValue);
 
     gTabIconSize = size;
     gTabIconOffset = offset;
+    gTabIconOffsetY = offsetY;
 
     NSMutableDictionary *config = at_config();
     config[@"tabIconSize"] = @(size);
     config[@"tabIconOffsetX"] = @(offset);
+    config[@"tabIconOffsetY"] = @(offsetY);
     at_save(config);
 
     [gTweaksItem setNeedsDisplay:YES];
     self.iconSizeValue.stringValue = [NSString stringWithFormat:@"%ld", (long)size];
     self.iconOffsetValue.stringValue = [NSString stringWithFormat:@"%ld", (long)offset];
+    self.iconVerticalValue.stringValue = [NSString stringWithFormat:@"%ld", (long)offsetY];
 }
 
 - (void)copyIconSettings:(NSButton *)sender
 {
     NSInteger size = lround(self.iconSizeSlider.doubleValue);
     NSInteger offset = lround(self.iconOffsetSlider.doubleValue);
+    NSInteger offsetY = lround(self.iconVerticalSlider.doubleValue);
     NSString *json = [NSString stringWithFormat:
-        @"{\"tabIcon\":\"%@\",\"tabIconSize\":%ld,\"tabIconOffsetX\":%ld}",
-        at_tab_icon_name(), (long)size, (long)offset];
+        @"{\"tabIcon\":\"%@\",\"tabIconSize\":%ld,\"tabIconOffsetX\":%ld,\"tabIconOffsetY\":%ld}",
+        at_tab_icon_name(), (long)size, (long)offset, (long)offsetY];
 
     NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
     [pasteboard clearContents];
@@ -542,11 +505,10 @@ static const CGFloat kCardExpandedHeight = 196.0;
 
     at_set_tweak_enabled(config, card.tweakID, card.toggle.state == NSControlStateValueOn);
     config[@"excludeEnabled"] = @(card.excludeBox.state == NSControlStateValueOn);
-    config[@"debugLog"] = @(card.debugBox.state == NSControlStateValueOn);
     config[@"maxDepth"] = @(depth);
 
     if (!at_save(config)) {
-        card.statusLabel.stringValue = @"Could not save the config file";
+        at_log(@"could not save the config file");
         return;
     }
 
@@ -558,9 +520,6 @@ static const CGFloat kCardExpandedHeight = 196.0;
 {
     [self persist];
     [self refresh];
-    self.card.statusLabel.stringValue = self.card.expanded
-        ? @"On — applies to the next search"
-        : @"Off — no results are filtered";
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1400 * NSEC_PER_MSEC),
                    dispatch_get_main_queue(), ^{
                        [self refresh];
@@ -573,22 +532,6 @@ static const CGFloat kCardExpandedHeight = 196.0;
 {
     self.card.depthField.integerValue = self.card.stepper.integerValue;
     [self persist];
-}
-
-- (void)openConfig:(id)sender
-{
-    at_save(at_config());
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:at_config_path()]];
-}
-
-- (void)openLog:(id)sender
-{
-    NSFileManager *manager = [NSFileManager defaultManager];
-    if (![manager fileExistsAtPath:kFilterLogPath]) {
-        [manager createFileAtPath:kFilterLogPath contents:[NSData data] attributes:nil];
-        self.card.statusLabel.stringValue = @"Log created — turn on Debug log, then search";
-    }
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:kFilterLogPath]];
 }
 
 @end
@@ -638,24 +581,12 @@ static ATCardView *at_make_depth_card(ATController *controller)
     stepper.action = @selector(stepperChanged:);
     card.stepper = stepper;
 
-    card.depthHint = at_label(@"Counts from / — 2 is /Users/you", 11, at_secondary(), NO);
-    card.depthHint.alignment = NSTextAlignmentRight;
-
     card.excludeBox = at_checkbox(@"Hide vendored folders", controller, @selector(depthChanged:));
     card.excludeBox.toolTip = @"node_modules, .git, Pods, .venv, __pycache__, target";
 
-    card.debugBox = at_checkbox(@"Debug log", controller, @selector(depthChanged:));
-
-    card.statusLabel = at_label(@"", 11, at_secondary(), NO);
-    card.statusLabel.alignment = NSTextAlignmentRight;
-
-    card.configButton = at_button(@"Edit config", controller, @selector(openConfig:));
-    card.logButton = at_button(@"Show log", controller, @selector(openLog:));
-
     for (NSView *view in @[ icon, card.titleLabel, card.descriptionLabel, toggle, divider,
-                            card.depthCaption, card.depthField, card.stepper, card.depthHint,
-                            card.excludeBox, card.debugBox, card.statusLabel,
-                            card.configButton, card.logButton ]) {
+                            card.depthCaption, card.depthField, card.stepper,
+                            card.excludeBox ]) {
         [card addSubview:view];
     }
 
@@ -692,7 +623,7 @@ static ATCardView *at_make_depth_card(ATController *controller)
 
     NSSlider *sizeSlider = [NSSlider sliderWithValue:30
                                             minValue:16
-                                            maxValue:36
+                                            maxValue:56
                                               target:controller
                                               action:@selector(iconSizeChanged:)];
     sizeSlider.tag = 5;
@@ -701,14 +632,24 @@ static ATCardView *at_make_depth_card(ATController *controller)
     controller.iconSizeSlider = sizeSlider;
 
     NSSlider *offsetSlider = [NSSlider sliderWithValue:0
-                                              minValue:-10
-                                              maxValue:10
+                                              minValue:-24
+                                              maxValue:24
                                                 target:controller
                                                 action:@selector(iconOffsetChanged:)];
     offsetSlider.tag = 8;
     offsetSlider.controlSize = NSControlSizeSmall;
     offsetSlider.continuous = YES;
     controller.iconOffsetSlider = offsetSlider;
+
+    NSSlider *verticalSlider = [NSSlider sliderWithValue:0
+                                                minValue:-24
+                                                maxValue:24
+                                                  target:controller
+                                                  action:@selector(iconVerticalChanged:)];
+    verticalSlider.tag = 11;
+    verticalSlider.controlSize = NSControlSizeSmall;
+    verticalSlider.continuous = YES;
+    controller.iconVerticalSlider = verticalSlider;
 
     NSTextField *sizeLabel = at_label(@"Size", 12, at_secondary(), NO);
     sizeLabel.tag = 4;
@@ -722,12 +663,19 @@ static ATCardView *at_make_depth_card(ATController *controller)
     nudgeValue.tag = 9;
     controller.iconOffsetValue = nudgeValue;
 
+    NSTextField *verticalLabel = at_label(@"Up/Down", 12, at_secondary(), NO);
+    verticalLabel.tag = 12;
+    NSTextField *verticalValue = at_label(@"0", 11, at_secondary(), NO);
+    verticalValue.tag = 13;
+    controller.iconVerticalValue = verticalValue;
+
     NSButton *copyButton = at_button(@"Copy", controller, @selector(copyIconSettings:));
     copyButton.tag = 10;
     copyButton.toolTip = @"Copy the icon settings to the clipboard";
 
     for (NSView *view in @[ sizeLabel, sizeSlider, sizeValue, nudgeLabel, offsetSlider,
-                            nudgeValue, copyButton ]) {
+                            nudgeValue, verticalLabel, verticalSlider, verticalValue,
+                            copyButton ]) {
         [self addSubview:view];
     }
 
@@ -776,11 +724,14 @@ static ATCardView *at_make_depth_card(ATController *controller)
     }
 
     [self viewWithTag:4].frame = NSMakeRect(40, 134, 30, 16);
-    [self viewWithTag:5].frame = NSMakeRect(74, 132, 130, 20);
-    [self viewWithTag:6].frame = NSMakeRect(210, 134, 30, 16);
-    [self viewWithTag:7].frame = NSMakeRect(252, 134, 46, 16);
-    [self viewWithTag:8].frame = NSMakeRect(302, 132, 110, 20);
-    [self viewWithTag:9].frame = NSMakeRect(418, 134, 32, 16);
+    [self viewWithTag:5].frame = NSMakeRect(74, 132, 104, 20);
+    [self viewWithTag:6].frame = NSMakeRect(182, 134, 30, 16);
+    [self viewWithTag:7].frame = NSMakeRect(220, 134, 46, 16);
+    [self viewWithTag:8].frame = NSMakeRect(270, 132, 96, 20);
+    [self viewWithTag:9].frame = NSMakeRect(370, 134, 32, 16);
+    [self viewWithTag:12].frame = NSMakeRect(412, 134, 60, 16);
+    [self viewWithTag:11].frame = NSMakeRect(476, 132, 96, 20);
+    [self viewWithTag:13].frame = NSMakeRect(576, 134, 32, 16);
     [self viewWithTag:10].frame = NSMakeRect(width - 40 - 80, 128, 80, 24);
 
     CGFloat cardWidth = width - 80;
@@ -837,18 +788,20 @@ static void at_add_item(id self, SEL _cmd, id tabId, id label, id imageName, Cla
 
 static NSArray<NSString *> *at_icon_choices(void)
 {
-    return @[ @"sparkle", @"sf.sparkles", @"sf.sparkle", @"sf.wand", @"sf.tools",
-              @"sf.sliders" ];
+    return @[ @"sparkle", @"sf.sparkles", @"sf.star", @"sf.bolt", @"sf.tools",
+              @"sf.gear", @"sf.bulb", @"sf.flag" ];
 }
 
 static NSDictionary<NSString *, NSString *> *at_sf_map(void)
 {
     return @{
         @"sf.sparkles" : @"sparkles",
-        @"sf.sparkle" : @"sparkle",
-        @"sf.wand" : @"wand.and.stars",
-        @"sf.tools" : @"wrench.and.screwdriver",
-        @"sf.sliders" : @"slider.horizontal.3"
+        @"sf.star" : @"star.fill",
+        @"sf.bolt" : @"bolt.fill",
+        @"sf.tools" : @"wrench.and.screwdriver.fill",
+        @"sf.gear" : @"gearshape.fill",
+        @"sf.bulb" : @"lightbulb.fill",
+        @"sf.flag" : @"flag.fill"
     };
 }
 
@@ -887,7 +840,7 @@ void ATDrawTabIcon(NSString *name, NSRect rect, BOOL yDown)
 {
     NSString *symbolName = at_sf_map()[name];
     if (symbolName) {
-        NSImage *symbol = at_symbol(symbolName, 40.0, NSFontWeightRegular,
+        NSImage *symbol = at_symbol(symbolName, 40.0, NSFontWeightBold,
                                     [NSColor colorWithWhite:0.96 alpha:1.0]);
         if (!symbol)
             return;
@@ -977,6 +930,7 @@ static void at_item_draw(id self, SEL _cmd, NSRect rect)
     CGFloat y = ((NSView *)self).isFlipped ? midY - box / 2.0
                                            : NSHeight(bounds) - midY - box / 2.0;
     CGFloat x = (NSWidth(bounds) - box) / 2.0 + gTabIconOffset;
+    y += gTabIconOffsetY;
     ATDrawTabIcon(gTabIcon ?: @"sparkle", NSMakeRect(x, y, box, box),
                   ((NSView *)self).isFlipped);
 }
@@ -1035,9 +989,11 @@ static void at_prepare(id self, SEL _cmd)
 
         NSDictionary *config = at_config();
         NSInteger size = [config[@"tabIconSize"] integerValue];
-        gTabIconSize = (size >= 16 && size <= 36) ? size : 30;
+        gTabIconSize = (size >= 16 && size <= 56) ? size : 30;
         NSInteger offset = [config[@"tabIconOffsetX"] integerValue];
-        gTabIconOffset = (offset >= -10 && offset <= 10) ? offset : 0;
+        gTabIconOffset = (offset >= -24 && offset <= 24) ? offset : 0;
+        NSInteger offsetY = [config[@"tabIconOffsetY"] integerValue];
+        gTabIconOffsetY = (offsetY >= -24 && offsetY <= 24) ? offsetY : 0;
         gTabIcon = at_tab_icon_name();
         gTweaksItem = (NSView *)tweaks;
         at_log(@"Tweaks tab added below Advanced");
