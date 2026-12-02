@@ -14,6 +14,7 @@ typedef struct {
     int headroom;
     int debugLog;
     int enabled;
+    int revealPath;
     int excludeEnabled;
     DFRoot *roots;
     int rootCount;

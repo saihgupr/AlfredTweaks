@@ -34,7 +34,9 @@ static long gLastStatMs;
 static void (*gOrigNotify)(id, SEL, id);
 static long long (*gOrigLimit)(id, SEL);
 static void (*gOrigUpdate)(id, SEL, void *, id);
+static NSString *(*gOrigReplaceQuery)(id, SEL, NSString *, NSString *);
 static BOOL gInstalled;
+static BOOL gRevealHooked;
 static BOOL gMdqueryAttempted;
 
 /* MARK: - logging */
@@ -91,7 +93,11 @@ static NSDictionary *df_default_config(void)
         @"headroomMultiplier" : @8,
         @"debugLog" : @NO,
         @"excludeEnabled" : @YES,
-        @"tweaks" : @{ @"depthFilter" : @{ @"enabled" : @NO } }
+        @"tweaks" : @{
+            @"depthFilter" : @{ @"enabled" : @NO },
+            /* Prototype: append the abbreviated path to the modifier label. */
+            @"revealPath" : @{ @"enabled" : @NO }
+        }
     };
 }
 
@@ -157,6 +163,13 @@ static DFConfig *df_parse_config(NSDictionary *json)
             id enabled = ((NSDictionary *)depthFilter)[@"enabled"];
             if ([enabled isKindOfClass:[NSNumber class]])
                 value = enabled;
+        }
+
+        id revealPath = ((NSDictionary *)tweaks)[@"revealPath"];
+        if ([revealPath isKindOfClass:[NSDictionary class]]) {
+            id enabled = ((NSDictionary *)revealPath)[@"enabled"];
+            if ([enabled isKindOfClass:[NSNumber class]])
+                cfg->revealPath = [enabled boolValue] ? 1 : 0;
         }
     }
     cfg->enabled = [value isKindOfClass:[NSNumber class]] ? ([value boolValue] ? 1 : 0) : 0;
@@ -382,6 +395,34 @@ static void df_update_results(id self, SEL _cmd, void *query, id terms)
     df_mdquery_end();
 }
 
+/* The results view asks the row model for its subtext, then passes the
+   modifier label ("Reveal file in Finder") and the result's arg through this
+   placeholder substitution on the way to the subtitle field. Appending the
+   arg here keeps Alfred's own font, colour and truncation. */
+static NSString *df_replace_query_placeholder(id self, SEL _cmd, NSString *text, NSString *replacement)
+{
+    NSString *result = gOrigReplaceQuery ? gOrigReplaceQuery(self, _cmd, text, replacement) : text;
+
+    df_reload_if_changed();
+    DFConfig *cfg = gConfig;
+    if (!cfg || !cfg->revealPath)
+        return result;
+
+    if (![text isKindOfClass:[NSString class]] || ![replacement isKindOfClass:[NSString class]])
+        return result;
+
+    /* Leave fallback searches ("Search for '%@' in Finder") alone. */
+    BOOL finderAction = [text hasPrefix:@"Reveal "] || [text isEqualToString:@"Open in Finder"];
+    if (!finderAction || ![replacement hasPrefix:@"/"])
+        return result;
+
+    NSString *path = [replacement stringByAbbreviatingWithTildeInPath];
+    if (path.length == 0)
+        return result;
+
+    return [NSString stringWithFormat:@"%@ %@", result ?: text, path];
+}
+
 static long long df_calculate_limit(id self, SEL _cmd)
 {
     long long original = gOrigLimit ? gOrigLimit(self, _cmd) : 0;
@@ -427,8 +468,20 @@ static BOOL df_install(void)
         df_mdquery_install();
     }
 
-    os_log_info(gLog, "depth-filter: objc hooks notify=%d limit=%d update=%d",
-                notify != NULL, limit != NULL, update != NULL);
+    if (!gRevealHooked) {
+        Class resultsView = objc_getClass("AlfredDefaultResultsView");
+        Method replace = resultsView
+            ? class_getInstanceMethod(resultsView, @selector(replaceQueryPlaceholder:withText:))
+            : NULL;
+        if (replace) {
+            gOrigReplaceQuery = (void *)method_setImplementation(replace, (IMP)df_replace_query_placeholder);
+            gRevealHooked = YES;
+            df_log(@"depth-filter: reveal-path hook installed");
+        }
+    }
+
+    os_log_info(gLog, "depth-filter: objc hooks notify=%d limit=%d update=%d reveal=%d",
+                notify != NULL, limit != NULL, update != NULL, gRevealHooked);
 
     return hooked;
 }

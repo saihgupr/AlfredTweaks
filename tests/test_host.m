@@ -25,6 +25,19 @@ static long long gOriginalLimit = 10;
 }
 @end
 
+/* Stand-in for the results view in Alfred's main binary, so the reveal-path
+   swizzle can be exercised outside the app. */
+@interface AlfredDefaultResultsView : NSObject
+- (NSString *)replaceQueryPlaceholder:(NSString *)text withText:(NSString *)replacement;
+@end
+
+@implementation AlfredDefaultResultsView
+- (NSString *)replaceQueryPlaceholder:(NSString *)text withText:(NSString *)replacement
+{
+    return text;
+}
+@end
+
 static int failures;
 
 static void check(BOOL condition, const char *message)
@@ -114,6 +127,45 @@ int main(int argc, char **argv)
 
         check([gPayload count] == [input count], "reload applied: everything kept");
         check([querier calculateLimit] == gOriginalLimit, "headroom 1 leaves the limit alone");
+
+        /* Reveal-path path subtitle: enabled appends the tilde-abbreviated arg. */
+        AlfredDefaultResultsView *resultsView = [AlfredDefaultResultsView new];
+        NSString *filePath = [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop/folder/pizza.txt"];
+        NSString *abbreviated = [filePath stringByAbbreviatingWithTildeInPath];
+        NSString *expected = [NSString stringWithFormat:@"Reveal file in Finder %@", abbreviated];
+
+        NSDictionary *revealOn = @{
+            @"maxDepth" : @10,
+            @"tweaks" : @{ @"revealPath" : @{ @"enabled" : @YES } }
+        };
+        NSData *revealData = [NSJSONSerialization dataWithJSONObject:revealOn options:0 error:NULL];
+        check([revealData writeToFile:configPath atomically:YES], "reveal config written");
+        usleep(300000);
+
+        check([[resultsView replaceQueryPlaceholder:@"Reveal file in Finder" withText:filePath]
+                  isEqualToString:expected],
+              "reveal label includes the abbreviated path");
+        check([[resultsView replaceQueryPlaceholder:@"Open in Finder" withText:filePath]
+                  isEqualToString:[NSString stringWithFormat:@"Open in Finder %@", abbreviated]],
+              "open-in-Finder label includes the abbreviated path");
+        check([[resultsView replaceQueryPlaceholder:@"Reveal file in Finder" withText:@"not a path"]
+                  isEqualToString:@"Reveal file in Finder"],
+              "non-path arg is left alone");
+        check([[resultsView replaceQueryPlaceholder:@"Search for '%@' in Finder" withText:filePath]
+                  isEqualToString:@"Search for '%@' in Finder"],
+              "fallback search label is left alone");
+
+        NSDictionary *revealOff = @{
+            @"maxDepth" : @10,
+            @"tweaks" : @{ @"revealPath" : @{ @"enabled" : @NO } }
+        };
+        NSData *revealOffData = [NSJSONSerialization dataWithJSONObject:revealOff options:0 error:NULL];
+        check([revealOffData writeToFile:configPath atomically:YES], "reveal config disabled");
+        usleep(300000);
+
+        check([[resultsView replaceQueryPlaceholder:@"Reveal file in Finder" withText:filePath]
+                  isEqualToString:@"Reveal file in Finder"],
+              "disabled reveal leaves the label alone");
 
         if (failures == 0)
             printf("all swizzle tests passed\n");

@@ -15,6 +15,22 @@ one of `sf.sparkles`, `sf.star`, `sf.bolt`, `sf.tools`, `sf.gear`, `sf.bulb`,
 `tabIconOffsetX` / `tabIconOffsetY` (−24…24) place it. Icons above ~40 pt overlap
 the tab label.
 
+### Finder path in the ⌘ subtitle
+
+While a file result is selected, holding ⌘ normally replaces the subtitle with
+`Reveal file in Finder` (or `Open in Finder` for folders). This tweak appends
+the result's path, tilde-abbreviated:
+
+```
+Reveal file in Finder ~/Desktop/folder/pizza.txt
+```
+
+It hooks `-[AlfredDefaultResultsView replaceQueryPlaceholder:withText:]`, the
+last step before the modifier label reaches the subtitle field, so Alfred's own
+font, colour and truncation still apply. Enable it with
+`tweaks.revealPath.enabled`; fallback labels such as `Search for '…' in Finder`
+are left untouched.
+
 ### File search depth filter
 
 Filters Alfred's file-search results by folder depth and by excluded path
@@ -35,6 +51,8 @@ Filter (`libAlfredDepthFilter.dylib`, main Alfred process):
   enumerates. The folder browser's own queries are untouched.
 - `-[AlfredMetadataQuerier notifyObservers:]` — legacy second pass; filters the
   same results if they reach it.
+- `-[AlfredDefaultResultsView replaceQueryPlaceholder:withText:]` — appends the
+  tilde-abbreviated file path to the ⌘ modifier label (reveal-path tweak).
 
 Nothing else is touched: snippets, clipboard, workflows, web searches and app
 launching use other paths.
@@ -58,7 +76,7 @@ change (checked at most every 200 ms). The Tweaks pane edits this file.
 
 ```json
 {
-  "tweaks": { "depthFilter": { "enabled": false } },
+  "tweaks": { "depthFilter": { "enabled": false }, "revealPath": { "enabled": false } },
   "tabIcon": "sparkle",
   "tabIconSize": 30,
   "tabIconOffsetX": 0,
