@@ -9,13 +9,11 @@ Each tweak is a card in the pane with its own switch. Tweaks default to off;
 flipping the switch edits `tweaks.<id>.enabled` in the config file and the
 filter process picks it up on the next search.
 
-The pane also has a **Tab icon** picker: one hand-drawn glyph matching the
-mockup (`sparkle`) plus filled, bold SF Symbols: `sparkles`, `star.fill`,
-`bolt.fill`, `wrench.and.screwdriver.fill`, `gearshape.fill`, `lightbulb.fill`,
-`flag.fill`. Size (16–56), left/right nudge and up/down nudge (−24…24) sliders apply live, and
-**Copy** puts the current settings on the clipboard as JSON. Picking writes
-`tabIcon` / `tabIconSize` / `tabIconOffsetX` / `tabIconOffsetY` to the config and repaints the
-sidebar item immediately. Icons above ~40 pt overlap the tab label.
+The tab icon is set in the config: `sparkle` (the hand-drawn mockup glyph) or
+one of `sf.sparkles`, `sf.star`, `sf.bolt`, `sf.tools`, `sf.gear`, `sf.bulb`,
+`sf.flag` (filled, bold SF Symbols). `tabIconSize` (16–56) and
+`tabIconOffsetX` / `tabIconOffsetY` (−24…24) place it. Icons above ~40 pt overlap
+the tab label.
 
 ### File search depth filter
 

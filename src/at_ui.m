@@ -198,15 +198,6 @@ static NSButton *at_checkbox(NSString *title, id target, SEL action)
     return box;
 }
 
-static NSButton *at_button(NSString *title, id target, SEL action)
-{
-    NSButton *button = [NSButton buttonWithTitle:title target:target action:action];
-    button.bezelStyle = NSBezelStyleRounded;
-    button.controlSize = NSControlSizeSmall;
-    button.font = [NSFont systemFontOfSize:11];
-    return button;
-}
-
 /* SF Symbols are template images; bake the tint in so we can draw them
    straight into a custom view. */
 static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSColor *color)
@@ -237,12 +228,6 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 @interface ATController : NSObject
 @property (nonatomic, weak) ATCardView *card;
 @property (nonatomic, weak) ATTweaksView *pane;
-@property (nonatomic, weak) NSSlider *iconSizeSlider;
-@property (nonatomic, weak) NSSlider *iconOffsetSlider;
-@property (nonatomic, weak) NSSlider *iconVerticalSlider;
-@property (nonatomic, weak) NSTextField *iconSizeValue;
-@property (nonatomic, weak) NSTextField *iconOffsetValue;
-@property (nonatomic, weak) NSTextField *iconVerticalValue;
 @end
 
 @interface ATCardView : NSView
@@ -258,38 +243,6 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 @property (nonatomic, strong) NSTextField *depthField;
 @property (nonatomic, strong) NSStepper *stepper;
 @property (nonatomic, strong) NSButton *excludeBox;
-@end
-
-@interface ATIconButton : NSButton
-@property (nonatomic, copy) NSString *iconName;
-@property (nonatomic, assign) BOOL chosen;
-@end
-
-@implementation ATIconButton
-
-- (BOOL)isFlipped
-{
-    return YES;
-}
-
-- (void)drawRect:(NSRect)dirtyRect
-{
-    NSRect box = NSInsetRect(self.bounds, 1.0, 1.0);
-    NSBezierPath *background = [NSBezierPath bezierPathWithRoundedRect:box xRadius:9 yRadius:9];
-    [[NSColor colorWithWhite:1.0 alpha:self.chosen ? 0.22 : 0.06] setFill];
-    [background fill];
-    [[NSColor colorWithWhite:1.0 alpha:self.chosen ? 0.45 : 0.10] setStroke];
-    background.lineWidth = 1.0;
-    [background stroke];
-
-    CGFloat iconSize = 24.0;
-    ATDrawTabIcon(self.iconName,
-                  NSMakeRect(NSMidX(self.bounds) - iconSize / 2.0,
-                             NSMidY(self.bounds) - iconSize / 2.0,
-                             iconSize, iconSize),
-                  self.isFlipped);
-}
-
 @end
 
 @interface ATTweaksView : NSView
@@ -378,113 +331,7 @@ static const CGFloat kCardExpandedHeight = 112.0;
     card.depthField.integerValue = depth;
     card.stepper.integerValue = depth;
 
-    [self updateIconPicker];
-    [self syncIconControls];
     [self.pane relayout];
-}
-
-- (void)syncIconControls
-{
-    if (!self.iconSizeSlider)
-        return;
-
-    NSDictionary *config = at_config();
-    NSInteger size = [config[@"tabIconSize"] integerValue];
-    if (size < 16 || size > 56)
-        size = 30;
-    NSInteger offset = [config[@"tabIconOffsetX"] integerValue];
-    if (offset < -24 || offset > 24)
-        offset = 0;
-    NSInteger offsetY = [config[@"tabIconOffsetY"] integerValue];
-    if (offsetY < -24 || offsetY > 24)
-        offsetY = 0;
-
-    self.iconSizeSlider.doubleValue = size;
-    self.iconOffsetSlider.doubleValue = offset;
-    self.iconVerticalSlider.doubleValue = offsetY;
-    self.iconSizeValue.stringValue = [NSString stringWithFormat:@"%ld", (long)size];
-    self.iconOffsetValue.stringValue = [NSString stringWithFormat:@"%ld", (long)offset];
-    self.iconVerticalValue.stringValue = [NSString stringWithFormat:@"%ld", (long)offsetY];
-}
-
-- (void)iconSizeChanged:(id)sender
-{
-    [self saveIconSettings];
-}
-
-- (void)iconOffsetChanged:(id)sender
-{
-    [self saveIconSettings];
-}
-
-- (void)iconVerticalChanged:(id)sender
-{
-    [self saveIconSettings];
-}
-
-- (void)saveIconSettings
-{
-    NSInteger size = lround(self.iconSizeSlider.doubleValue);
-    NSInteger offset = lround(self.iconOffsetSlider.doubleValue);
-    NSInteger offsetY = lround(self.iconVerticalSlider.doubleValue);
-
-    gTabIconSize = size;
-    gTabIconOffset = offset;
-    gTabIconOffsetY = offsetY;
-
-    NSMutableDictionary *config = at_config();
-    config[@"tabIconSize"] = @(size);
-    config[@"tabIconOffsetX"] = @(offset);
-    config[@"tabIconOffsetY"] = @(offsetY);
-    at_save(config);
-
-    [gTweaksItem setNeedsDisplay:YES];
-    self.iconSizeValue.stringValue = [NSString stringWithFormat:@"%ld", (long)size];
-    self.iconOffsetValue.stringValue = [NSString stringWithFormat:@"%ld", (long)offset];
-    self.iconVerticalValue.stringValue = [NSString stringWithFormat:@"%ld", (long)offsetY];
-}
-
-- (void)copyIconSettings:(NSButton *)sender
-{
-    NSInteger size = lround(self.iconSizeSlider.doubleValue);
-    NSInteger offset = lround(self.iconOffsetSlider.doubleValue);
-    NSInteger offsetY = lround(self.iconVerticalSlider.doubleValue);
-    NSString *json = [NSString stringWithFormat:
-        @"{\"tabIcon\":\"%@\",\"tabIconSize\":%ld,\"tabIconOffsetX\":%ld,\"tabIconOffsetY\":%ld}",
-        at_tab_icon_name(), (long)size, (long)offset, (long)offsetY];
-
-    NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
-    [pasteboard clearContents];
-    [pasteboard setString:json forType:NSPasteboardTypeString];
-
-    sender.title = @"Copied";
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC),
-                   dispatch_get_main_queue(), ^{
-                       sender.title = @"Copy";
-                   });
-}
-
-- (void)updateIconPicker
-{
-    NSString *current = at_tab_icon_name();
-    for (NSView *view in self.pane.subviews) {
-        if (![view isKindOfClass:[ATIconButton class]])
-            continue;
-        ATIconButton *button = (ATIconButton *)view;
-        button.chosen = [button.iconName isEqualToString:current];
-        [button setNeedsDisplay:YES];
-    }
-}
-
-- (void)iconChosen:(ATIconButton *)sender
-{
-    NSMutableDictionary *config = at_config();
-    config[@"tabIcon"] = sender.iconName ?: @"sparkle";
-    at_save(config);
-
-    gTabIcon = sender.iconName;
-    [gTweaksItem setNeedsDisplay:YES];
-    [self updateIconPicker];
 }
 
 - (void)persist
@@ -621,81 +468,6 @@ static ATCardView *at_make_depth_card(ATController *controller)
 
     self.card = at_make_depth_card(controller);
 
-    NSSlider *sizeSlider = [NSSlider sliderWithValue:30
-                                            minValue:16
-                                            maxValue:56
-                                              target:controller
-                                              action:@selector(iconSizeChanged:)];
-    sizeSlider.tag = 5;
-    sizeSlider.controlSize = NSControlSizeSmall;
-    sizeSlider.continuous = YES;
-    controller.iconSizeSlider = sizeSlider;
-
-    NSSlider *offsetSlider = [NSSlider sliderWithValue:0
-                                              minValue:-24
-                                              maxValue:24
-                                                target:controller
-                                                action:@selector(iconOffsetChanged:)];
-    offsetSlider.tag = 8;
-    offsetSlider.controlSize = NSControlSizeSmall;
-    offsetSlider.continuous = YES;
-    controller.iconOffsetSlider = offsetSlider;
-
-    NSSlider *verticalSlider = [NSSlider sliderWithValue:0
-                                                minValue:-24
-                                                maxValue:24
-                                                  target:controller
-                                                  action:@selector(iconVerticalChanged:)];
-    verticalSlider.tag = 11;
-    verticalSlider.controlSize = NSControlSizeSmall;
-    verticalSlider.continuous = YES;
-    controller.iconVerticalSlider = verticalSlider;
-
-    NSTextField *sizeLabel = at_label(@"Size", 12, at_secondary(), NO);
-    sizeLabel.tag = 4;
-    NSTextField *sizeValue = at_label(@"30", 11, at_secondary(), NO);
-    sizeValue.tag = 6;
-    controller.iconSizeValue = sizeValue;
-
-    NSTextField *nudgeLabel = at_label(@"Nudge", 12, at_secondary(), NO);
-    nudgeLabel.tag = 7;
-    NSTextField *nudgeValue = at_label(@"0", 11, at_secondary(), NO);
-    nudgeValue.tag = 9;
-    controller.iconOffsetValue = nudgeValue;
-
-    NSTextField *verticalLabel = at_label(@"Up/Down", 12, at_secondary(), NO);
-    verticalLabel.tag = 12;
-    NSTextField *verticalValue = at_label(@"0", 11, at_secondary(), NO);
-    verticalValue.tag = 13;
-    controller.iconVerticalValue = verticalValue;
-
-    NSButton *copyButton = at_button(@"Copy", controller, @selector(copyIconSettings:));
-    copyButton.tag = 10;
-    copyButton.toolTip = @"Copy the icon settings to the clipboard";
-
-    for (NSView *view in @[ sizeLabel, sizeSlider, sizeValue, nudgeLabel, offsetSlider,
-                            nudgeValue, verticalLabel, verticalSlider, verticalValue,
-                            copyButton ]) {
-        [self addSubview:view];
-    }
-
-    NSTextField *iconLabel = at_label(@"Tab icon", 12, at_secondary(), NO);
-    iconLabel.tag = 3;
-
-    [self addSubview:iconLabel];
-
-    NSArray *choices = at_icon_choices();
-    for (NSUInteger i = 0; i < choices.count; i++) {
-        ATIconButton *button = [[ATIconButton alloc] initWithFrame:NSZeroRect];
-        button.iconName = choices[i];
-        button.bordered = NO;
-        button.tag = 100 + (NSInteger)i;
-        button.target = controller;
-        button.action = @selector(iconChosen:);
-        button.toolTip = choices[i];
-        [self addSubview:button];
-    }
-
     [self addSubview:title];
     [self addSubview:subtitle];
     [self addSubview:self.card];
@@ -715,31 +487,12 @@ static ATCardView *at_make_depth_card(ATController *controller)
     title.frame = NSMakeRect(40, 26, 400, 24);
     subtitle.frame = NSMakeRect(40, 54, width - 80, 16);
 
-    NSView *iconLabel = [self viewWithTag:3];
-    iconLabel.frame = NSMakeRect(40, 88, 70, 16);
-
-    for (NSUInteger i = 0; i < at_icon_choices().count; i++) {
-        NSView *button = [self viewWithTag:100 + (NSInteger)i];
-        button.frame = NSMakeRect(118 + (CGFloat)i * 48.0, 76, 40, 40);
-    }
-
-    [self viewWithTag:4].frame = NSMakeRect(40, 134, 30, 16);
-    [self viewWithTag:5].frame = NSMakeRect(74, 132, 104, 20);
-    [self viewWithTag:6].frame = NSMakeRect(182, 134, 30, 16);
-    [self viewWithTag:7].frame = NSMakeRect(220, 134, 46, 16);
-    [self viewWithTag:8].frame = NSMakeRect(270, 132, 96, 20);
-    [self viewWithTag:9].frame = NSMakeRect(370, 134, 32, 16);
-    [self viewWithTag:12].frame = NSMakeRect(412, 134, 60, 16);
-    [self viewWithTag:11].frame = NSMakeRect(476, 132, 96, 20);
-    [self viewWithTag:13].frame = NSMakeRect(576, 134, 32, 16);
-    [self viewWithTag:10].frame = NSMakeRect(width - 40 - 80, 128, 80, 24);
-
     CGFloat cardWidth = width - 80;
     if (cardWidth > 820)
         cardWidth = 820;
 
     CGFloat height = self.card.expanded ? kCardExpandedHeight : kCardCollapsedHeight;
-    self.card.frame = NSMakeRect(40, 172, cardWidth, height);
+    self.card.frame = NSMakeRect(40, 78, cardWidth, height);
 }
 
 - (void)refresh
