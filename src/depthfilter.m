@@ -85,6 +85,7 @@ static NSDictionary *df_default_config(void)
         @"excludePathComponents" : @[
             @"node_modules", @".git", @"Pods", @".venv", @"__pycache__", @"target"
         ],
+        @"hiddenFolders" : @[],
         @"allowPrefixes" : @[
             @"/Applications", @"/System/Applications", @"/System/Library/CoreServices",
             @"/usr/bin", @"/bin", @"/sbin", @"/opt/homebrew/bin",
@@ -96,7 +97,8 @@ static NSDictionary *df_default_config(void)
         @"tweaks" : @{
             @"depthFilter" : @{ @"enabled" : @NO },
             /* Prototype: append the abbreviated path to the modifier label. */
-            @"revealPath" : @{ @"enabled" : @NO }
+            @"revealPath" : @{ @"enabled" : @NO },
+            @"hideContents" : @{ @"enabled" : @NO }
         }
     };
 }
@@ -171,6 +173,13 @@ static DFConfig *df_parse_config(NSDictionary *json)
             if ([enabled isKindOfClass:[NSNumber class]])
                 cfg->revealPath = [enabled boolValue] ? 1 : 0;
         }
+
+        id hideContents = ((NSDictionary *)tweaks)[@"hideContents"];
+        if ([hideContents isKindOfClass:[NSDictionary class]]) {
+            id enabled = ((NSDictionary *)hideContents)[@"enabled"];
+            if ([enabled isKindOfClass:[NSNumber class]])
+                cfg->hideContents = [enabled boolValue] ? 1 : 0;
+        }
     }
     cfg->enabled = [value isKindOfClass:[NSNumber class]] ? ([value boolValue] ? 1 : 0) : 0;
 
@@ -179,6 +188,7 @@ static DFConfig *df_parse_config(NSDictionary *json)
 
     cfg->excludeCount = df_string_list(json[@"excludePathComponents"], &cfg->exclude);
     cfg->allowCount = df_string_list(json[@"allowPrefixes"], &cfg->allow);
+    cfg->hiddenCount = df_string_list(json[@"hiddenFolders"], &cfg->hidden);
 
     NSArray *roots = json[@"rootOverrides"];
     if ([roots isKindOfClass:[NSArray class]] && roots.count > 0) {
@@ -263,8 +273,9 @@ static void df_reload_locked(void)
     gConfigStamp = st.st_mtimespec;
 
     if (cfg->debugLog)
-        df_log([NSString stringWithFormat:@"depth-filter: loaded maxDepth=%d headroom=%d exclude=%d allow=%d",
-                                          cfg->maxDepth, cfg->headroom, cfg->excludeCount, cfg->allowCount]);
+        df_log([NSString stringWithFormat:@"depth-filter: loaded maxDepth=%d headroom=%d exclude=%d allow=%d hidden=%d",
+                                          cfg->maxDepth, cfg->headroom, cfg->excludeCount, cfg->allowCount,
+                                          cfg->hiddenCount]);
 }
 
 static void df_reload_if_changed(void)

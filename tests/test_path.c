@@ -16,6 +16,8 @@ int main(void)
 {
     char *exclude[] = { "node_modules", ".git", "target" };
     char *allow[] = { "/Applications", "/System/Applications" };
+    char *hidden[] = { "/Users/you/Photos", "/Applications/Xcode.app",
+                       "/Volumes/ext/Media/" };
     DFRoot roots[] = {
         { .path = "/Users/you/Code", .maxDepth = 5, .relative = 0 },
         { .path = "/Volumes/ext", .maxDepth = 2, .relative = 1 },
@@ -32,6 +34,8 @@ int main(void)
         .excludeCount = 3,
         .allow = allow,
         .allowCount = 2,
+        .hidden = hidden,
+        .hiddenCount = 3,
     };
 
     /* Disabled filter keeps everything, including excluded components. */
@@ -78,6 +82,51 @@ int main(void)
     /* Relative root override: 2 levels under /Volumes/ext (depth 2 + 2) */
     CHECK(df_path_allowed("/Volumes/ext/a/b", &cfg) == 1);
     CHECK(df_path_allowed("/Volumes/ext/a/b/c", &cfg) == 0);
+
+    /* Hide-folder-contents tweak: folders stay, their contents go. */
+    DFConfig hide = cfg;
+    hide.hideContents = 1;
+
+    CHECK(df_path_allowed("/Users/you/Photos", &hide) == 1);
+    CHECK(df_path_allowed("/Users/you/Photos/", &hide) == 1);
+    CHECK(df_path_allowed("/Users/you/Photos/a.jpg", &hide) == 0);
+    CHECK(df_path_allowed("/Users/you/Photos/2019/a.jpg", &hide) == 0);
+    CHECK(df_path_allowed("/Users/you/Photos2/a.jpg", &hide) == 1);
+    CHECK(df_path_allowed("/Users/you/Other/a.jpg", &hide) == 1);
+
+    /* A trailing slash in the configured folder is tolerated. */
+    CHECK(df_path_allowed("/Volumes/ext/Media", &hide) == 1);
+    CHECK(df_path_allowed("/Volumes/ext/Media/sub", &hide) == 0);
+
+    /* Explicit hiding wins over allowPrefixes. */
+    CHECK(df_path_allowed("/Applications/Xcode.app", &hide) == 1);
+    CHECK(df_path_allowed("/Applications/Xcode.app/Contents/MacOS/Xcode", &hide) == 0);
+    CHECK(df_path_allowed("/Applications/Safari.app", &hide) == 1);
+
+    /* Independent of the depth-filter switch. */
+    DFConfig onlyHide = hide;
+    onlyHide.enabled = 0;
+    CHECK(df_path_allowed("/Users/you/Photos/a.jpg", &onlyHide) == 0);
+    CHECK(df_path_allowed("/Users/you/a/b/c/d/e/f", &onlyHide) == 1);
+
+    /* Tweak off keeps the contents. */
+    DFConfig hideOff = hide;
+    hideOff.hideContents = 0;
+    CHECK(df_path_allowed("/Users/you/Photos/a.jpg", &hideOff) == 1);
+
+    /* Empty list hides nothing. */
+    DFConfig noHidden = hide;
+    noHidden.hidden = NULL;
+    noHidden.hiddenCount = 0;
+    CHECK(df_path_allowed("/Users/you/Photos/a.jpg", &noHidden) == 1);
+
+    /* "/" hides everything except the root itself. */
+    char *everything[] = { "/" };
+    DFConfig allHidden = hide;
+    allHidden.hidden = everything;
+    allHidden.hiddenCount = 1;
+    CHECK(df_path_allowed("/", &allHidden) == 1);
+    CHECK(df_path_allowed("/Users", &allHidden) == 0);
 
     if (failures == 0)
         printf("all path tests passed\n");

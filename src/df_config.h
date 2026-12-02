@@ -15,6 +15,7 @@ typedef struct {
     int debugLog;
     int enabled;
     int revealPath;
+    int hideContents;
     int excludeEnabled;
     DFRoot *roots;
     int rootCount;
@@ -22,6 +23,8 @@ typedef struct {
     int excludeCount;
     char **allow;
     int allowCount;
+    char **hidden;
+    int hiddenCount;
 } DFConfig;
 
 /* Number of path components after "/" ("/" -> 0, "/Users" -> 1). */
@@ -29,6 +32,10 @@ int df_depth_of(const char *path);
 
 /* 1 if the path survives the filter, 0 if it must be dropped. */
 int df_path_allowed(const char *path, const DFConfig *cfg);
+
+/* 1 if the path is strictly inside one of cfg->hidden folders. The folder
+   itself is not inside itself, so it stays visible in results. */
+int df_path_inside_hidden(const char *path, const DFConfig *cfg);
 
 /* Implemented in depthfilter.m; defined here so the MDQuery layer can use them. */
 DFConfig *df_current_config(void);

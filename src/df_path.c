@@ -30,6 +30,45 @@ static int prefix_match(const char *path, const char *prefix)
     return path[len] == '\0' || path[len] == '/';
 }
 
+/* 1 if path is strictly below folder; the folder itself does not count, so
+   hiding a folder's contents leaves the folder visible. Trailing slashes in
+   the configured path are tolerated. */
+static int inside_folder(const char *path, const char *folder)
+{
+    size_t len = strlen(folder);
+    while (len > 1 && folder[len - 1] == '/')
+        len--;
+
+    if (len == 0)
+        return 0;
+
+    /* "/" hides everything except the root itself. */
+    if (len == 1)
+        return path[1] != '\0';
+
+    if (strncmp(path, folder, len) != 0)
+        return 0;
+
+    if (path[len] != '/')
+        return 0;
+
+    return path[len + 1] != '\0';
+}
+
+int df_path_inside_hidden(const char *path, const DFConfig *cfg)
+{
+    if (!path || !cfg)
+        return 0;
+
+    for (int i = 0; i < cfg->hiddenCount; i++) {
+        const char *folder = cfg->hidden[i];
+        if (folder && folder[0] && inside_folder(path, folder))
+            return 1;
+    }
+
+    return 0;
+}
+
 static int effective_limit(const char *path, const DFConfig *cfg)
 {
     int limit = cfg->maxDepth;
@@ -56,6 +95,12 @@ int df_path_allowed(const char *path, const DFConfig *cfg)
 
     if (!cfg)
         return 1;
+
+    /* Hiding a folder's contents is its own tweak: it applies whether or not
+       the depth filter is on, and it wins over allowPrefixes because the
+       folder was chosen explicitly. */
+    if (cfg->hideContents && df_path_inside_hidden(path, cfg))
+        return 0;
 
     if (!cfg->enabled)
         return 1;

@@ -128,6 +128,46 @@ int main(int argc, char **argv)
         check([gPayload count] == [input count], "reload applied: everything kept");
         check([querier calculateLimit] == gOriginalLimit, "headroom 1 leaves the limit alone");
 
+        /* Hide-contents tweak: the folder result stays, its contents go, and
+           it works with the depth filter switched off. */
+        NSDictionary *hideOn = @{
+            @"maxDepth" : @10,
+            @"hiddenFolders" : @[ @"/Users/you/Music/Library" ],
+            @"tweaks" : @{ @"hideContents" : @{ @"enabled" : @YES } }
+        };
+        NSData *hideData = [NSJSONSerialization dataWithJSONObject:hideOn options:0 error:NULL];
+        check([hideData writeToFile:configPath atomically:YES], "hide config written");
+        usleep(300000);
+
+        NSArray *music = @[
+            @{ @"path" : @"/Users/you/Music/Library" },
+            @{ @"path" : @"/Users/you/Music/Library/Caches/art.db" },
+            @{ @"path" : @"/Users/you/Music/Library2/song.mp3" },
+        ];
+        [querier notifyObservers:music];
+        check([gPayload count] == 2, "hidden folder kept, its contents dropped");
+
+        NSMutableArray *musicPaths = [NSMutableArray array];
+        for (id item in gPayload)
+            if ([item isKindOfClass:[NSDictionary class]] && item[@"path"])
+                [musicPaths addObject:item[@"path"]];
+        check([musicPaths containsObject:@"/Users/you/Music/Library"], "folder itself kept");
+        check(![musicPaths containsObject:@"/Users/you/Music/Library/Caches/art.db"],
+              "folder contents dropped");
+        check([musicPaths containsObject:@"/Users/you/Music/Library2/song.mp3"],
+              "similar name outside the folder kept");
+
+        NSDictionary *hideOff = @{
+            @"maxDepth" : @10,
+            @"hiddenFolders" : @[ @"/Users/you/Music/Library" ],
+            @"tweaks" : @{ @"hideContents" : @{ @"enabled" : @NO } }
+        };
+        NSData *hideOffData = [NSJSONSerialization dataWithJSONObject:hideOff options:0 error:NULL];
+        check([hideOffData writeToFile:configPath atomically:YES], "hide config disabled");
+        usleep(300000);
+        [querier notifyObservers:music];
+        check([gPayload count] == 3, "disabled hide keeps the contents");
+
         /* Reveal-path path subtitle: enabled appends the tilde-abbreviated arg. */
         AlfredDefaultResultsView *resultsView = [AlfredDefaultResultsView new];
         NSString *filePath = [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop/folder/pizza.txt"];

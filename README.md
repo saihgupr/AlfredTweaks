@@ -37,6 +37,22 @@ Filters Alfred's file-search results by folder depth and by excluded path
 components, so `node_modules`, `build`, `.git` and similar trees stop crowding
 out real results.
 
+### Hide folder contents
+
+Drops everything inside the folders you list while keeping the folders
+themselves in results, so a media library or archive never contributes items
+but the folder is still one search away.
+
+Alfred can't do this on its own: its metadata callers only support an include
+scope, the `alfred:ignore` tag isn't recursive, and Spotlight Privacy hides the
+folder as well as its contents. This tweak has its own switch, so it works with
+the depth filter off. Turn it on, then add folders with **Add Folder…** in the
+Tweaks pane, or list absolute paths under `hiddenFolders`.
+
+A path is dropped only when it is strictly inside one of the folders; the
+folder itself is always kept. Hidden folders win over `allowPrefixes`, since
+the folder was chosen explicitly.
+
 ## Hooks
 
 Filter (`libAlfredDepthFilter.dylib`, main Alfred process):
@@ -76,7 +92,11 @@ change (checked at most every 200 ms). The Tweaks pane edits this file.
 
 ```json
 {
-  "tweaks": { "depthFilter": { "enabled": false }, "revealPath": { "enabled": false } },
+  "tweaks": {
+    "depthFilter": { "enabled": false },
+    "revealPath": { "enabled": false },
+    "hideContents": { "enabled": false }
+  },
   "tabIcon": "sparkle",
   "tabIconSize": 30,
   "tabIconOffsetX": 0,
@@ -85,6 +105,7 @@ change (checked at most every 200 ms). The Tweaks pane edits this file.
   "rootOverrides": [{ "path": "/Users/you/Code", "maxDepth": 5, "relative": false }],
   "excludeEnabled": true,
   "excludePathComponents": ["node_modules", ".git", "Pods", ".venv", "__pycache__", "target"],
+  "hiddenFolders": ["/Users/you/Music/Library"],
   "allowPrefixes": ["/Applications", "/System/Applications"],
   "headroomMultiplier": 8,
   "debugLog": false
@@ -95,7 +116,9 @@ change (checked at most every 200 ms). The Tweaks pane edits this file.
 `rootOverrides` use an absolute depth unless `"relative": true`, which counts
 from that folder. `allowPrefixes` always win; paths under them are never dropped.
 `tweaks.depthFilter.enabled` is the filter's switch and starts `false`, so a
-fresh install changes nothing until it is turned on. A top-level `"enabled"`
+fresh install changes nothing until it is turned on. `hiddenFolders` are
+absolute paths; `tweaks.hideContents.enabled` applies them independently of
+the depth filter. A top-level `"enabled"`
 from older configs is still honored as a fallback. `excludeEnabled: false`
 keeps depth filtering but ignores the component list.
 `ALFRED_DEPTH_FILTER_CONFIG` overrides the path (used by the tests).

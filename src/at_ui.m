@@ -25,6 +25,7 @@ static NSString *const kUIDebugLog = @"/tmp/alfred-tweaks-ui.log";
 
 static NSString *const kDepthTweakID = @"depthFilter";
 static NSString *const kRevealTweakID = @"revealPath";
+static NSString *const kHideContentsTweakID = @"hideContents";
 static NSString *const kTabID = @"tweaks";
 
 static os_log_t gLog;
@@ -44,6 +45,7 @@ static NSString *at_tab_icon_name(void);
 @class ATTweaksViewController;
 @class ATTweaksView;
 @class ATToggleController;
+@class ATFolderController;
 
 /* MARK: - logging */
 
@@ -89,6 +91,7 @@ static NSMutableDictionary *at_defaults(void)
         @"excludePathComponents" : @[
             @"node_modules", @".git", @"Pods", @".venv", @"__pycache__", @"target"
         ],
+        @"hiddenFolders" : @[],
         @"allowPrefixes" : @[
             @"/Applications", @"/System/Applications", @"/System/Library/CoreServices",
             @"/usr/bin", @"/bin", @"/sbin", @"/opt/homebrew/bin",
@@ -229,7 +232,7 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
    Alfred's General page. Dark and slightly transparent so the purple
    backdrop shows through. */
 @interface ATPanelView : NSView
-@property (nonatomic, assign) CGFloat dividerY;
+@property (nonatomic, copy) NSArray<NSNumber *> *dividerYs;
 @end
 
 @implementation ATPanelView
@@ -260,8 +263,11 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
     path.lineWidth = 1.0;
     [path stroke];
 
-    CGFloat dividerY = self.dividerY;
-    if (dividerY > 4.0 && dividerY < NSHeight(bounds) - 4.0) {
+    for (NSNumber *position in self.dividerYs) {
+        CGFloat dividerY = position.doubleValue;
+        if (dividerY <= 4.0 || dividerY >= NSHeight(bounds) - 4.0)
+            continue;
+
         NSBezierPath *divider = [NSBezierPath bezierPath];
         [divider moveToPoint:NSMakePoint(16, floor(dividerY) + 0.5)];
         [divider lineToPoint:NSMakePoint(NSWidth(bounds) - 16, floor(dividerY) + 0.5)];
@@ -269,6 +275,19 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
         divider.lineWidth = 1.0;
         [divider stroke];
     }
+}
+
+@end
+
+/* Flipped document for the folder list, so rows stack downward. */
+@interface ATFlippedView : NSView
+@end
+
+@implementation ATFlippedView
+
+- (BOOL)isFlipped
+{
+    return YES;
 }
 
 @end
@@ -283,6 +302,7 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 @interface ATCardView : NSView
 @property (nonatomic, copy) NSString *tweakID;
 @property (nonatomic, assign) BOOL expanded;
+@property (nonatomic, assign) CGFloat expandedHeight;
 
 @property (nonatomic, strong) NSTextField *titleLabel;
 @property (nonatomic, strong) NSTextField *descriptionLabel;
@@ -292,12 +312,25 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 @property (nonatomic, strong) NSTextField *depthField;
 @property (nonatomic, strong) NSStepper *stepper;
 @property (nonatomic, strong) NSButton *excludeBox;
+
+@property (nonatomic, strong) NSTextField *folderHint;
+@property (nonatomic, strong) NSButton *addFolderButton;
+@property (nonatomic, strong) NSScrollView *folderScroll;
+@property (nonatomic, strong) ATFlippedView *folderDocument;
+@property (nonatomic, strong) NSMutableArray<NSTextField *> *folderLabels;
+@property (nonatomic, strong) NSMutableArray<NSButton *> *folderRemoveButtons;
+@property (nonatomic, copy) NSArray<NSString *> *folders;
+
+- (void)setFolders:(NSArray<NSString *> *)folders target:(id)target;
+- (void)layoutFolderRows;
 @end
 
 @interface ATTweaksView : NSView
 @property (nonatomic, strong) ATController *controller;
 @property (nonatomic, strong) ATToggleController *revealController;
+@property (nonatomic, strong) ATFolderController *folderController;
 @property (nonatomic, strong) ATCardView *card;
+@property (nonatomic, strong) ATCardView *folderCard;
 @property (nonatomic, strong) ATCardView *revealCard;
 @property (nonatomic, strong) ATPanelView *panel;
 @property (nonatomic, strong) NSVisualEffectView *backdrop;
@@ -308,6 +341,7 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 
 static const CGFloat kCardCollapsedHeight = 68.0;
 static const CGFloat kCardExpandedHeight = 112.0;
+static const CGFloat kFolderCardHeight = 202.0;
 
 @implementation ATCardView
 
@@ -333,13 +367,88 @@ static const CGFloat kCardExpandedHeight = 112.0;
     self.stepper.hidden = !open;
     self.excludeBox.hidden = !open;
 
+    self.folderHint.hidden = !open;
+    self.addFolderButton.hidden = !open;
+    self.folderScroll.hidden = !open;
+
     if (!open)
         return;
 
-    self.depthCaption.frame = NSMakeRect(64, 74, 72, 16);
-    self.depthField.frame = NSMakeRect(138, 71, 46, 22);
-    self.stepper.frame = NSMakeRect(189, 69, 19, 25);
-    self.excludeBox.frame = NSMakeRect(250, 74, 190, 20);
+    if (self.depthField) {
+        self.depthCaption.frame = NSMakeRect(64, 74, 72, 16);
+        self.depthField.frame = NSMakeRect(138, 71, 46, 22);
+        self.stepper.frame = NSMakeRect(189, 69, 19, 25);
+        self.excludeBox.frame = NSMakeRect(250, 74, 190, 20);
+    }
+
+    if (self.folderScroll) {
+        self.folderHint.frame = NSMakeRect(64, 72, width - 64 - 16 - 112, 15);
+        self.addFolderButton.frame = NSMakeRect(width - 16 - 104, 66, 104, 24);
+        self.folderScroll.frame = NSMakeRect(64, 96, width - 64 - 16, 98);
+        [self layoutFolderRows];
+    }
+}
+
+/* Rows live in the scroll view's flipped document, so a long folder list
+   scrolls instead of growing the card. */
+- (void)layoutFolderRows
+{
+    CGFloat docWidth = NSWidth(self.folderScroll.contentView.bounds);
+    if (docWidth < 80)
+        docWidth = MAX(80, NSWidth(self.bounds) - 64 - 16 - 2);
+
+    const CGFloat rowHeight = 24.0;
+    const NSUInteger rows = MAX(self.folderLabels.count, (NSUInteger)1);
+    self.folderDocument.frame = NSMakeRect(0, 0, docWidth, rows * rowHeight);
+
+    for (NSUInteger i = 0; i < self.folderLabels.count; i++) {
+        self.folderLabels[i].frame = NSMakeRect(0, i * rowHeight + 4, docWidth - 30, 16);
+        self.folderRemoveButtons[i].frame = NSMakeRect(docWidth - 24, i * rowHeight + 1, 22, 22);
+    }
+}
+
+- (void)setFolders:(NSArray<NSString *> *)folders target:(id)target
+{
+    self.folders = folders ?: @[];
+
+    for (NSView *view in [self.folderDocument.subviews copy])
+        [view removeFromSuperview];
+    [self.folderLabels removeAllObjects];
+    [self.folderRemoveButtons removeAllObjects];
+
+    if (self.folders.count == 0) {
+        NSTextField *empty = at_label(@"No folders added yet.", 11, at_secondary(), NO);
+        empty.frame = NSMakeRect(0, 4, 300, 16);
+        empty.autoresizingMask = NSViewWidthSizable;
+        [self.folderDocument addSubview:empty];
+        [self layoutFolderRows];
+        return;
+    }
+
+    for (NSUInteger i = 0; i < self.folders.count; i++) {
+        NSString *path = self.folders[i];
+        NSTextField *label = at_label([path stringByAbbreviatingWithTildeInPath],
+                                      11, at_primary(), NO);
+        label.toolTip = path;
+
+        NSImage *image = [NSImage imageWithSystemSymbolName:@"minus.circle"
+                                   accessibilityDescription:@"Remove folder"];
+        NSButton *remove = [NSButton buttonWithImage:image
+                                              target:target
+                                              action:@selector(removeFolder:)];
+        remove.bordered = NO;
+        remove.imageScaling = NSImageScaleProportionallyDown;
+        remove.contentTintColor = [NSColor colorWithWhite:0.72 alpha:1.0];
+        remove.toolTip = @"Stop hiding this folder's contents";
+        remove.tag = (NSInteger)i;
+
+        [self.folderDocument addSubview:label];
+        [self.folderDocument addSubview:remove];
+        [self.folderLabels addObject:label];
+        [self.folderRemoveButtons addObject:remove];
+    }
+
+    [self layoutFolderRows];
 }
 
 @end
@@ -459,6 +568,120 @@ static const CGFloat kCardExpandedHeight = 112.0;
 
 @end
 
+/* Hide the contents of chosen folders without hiding the folders themselves. */
+@interface ATFolderController : NSObject
+@property (nonatomic, weak) ATCardView *card;
+@property (nonatomic, weak) ATTweaksView *pane;
+@end
+
+@interface ATFolderController ()
+- (void)addURLs:(NSArray<NSURL *> *)urls;
+- (NSMutableArray *)mutableFoldersFromConfig:(NSDictionary *)config;
+@end
+
+@implementation ATFolderController
+
+- (void)refresh
+{
+    if (!self.card)
+        return;
+
+    NSMutableDictionary *config = at_config();
+    ATCardView *card = self.card;
+
+    BOOL enabled = at_tweak_enabled(config, card.tweakID);
+    card.toggle.state = enabled ? NSControlStateValueOn : NSControlStateValueOff;
+    card.expanded = enabled;
+
+    NSArray *folders = config[@"hiddenFolders"];
+    if (![folders isKindOfClass:[NSArray class]])
+        folders = @[];
+    [card setFolders:folders target:self];
+
+    [self.pane relayout];
+}
+
+- (void)toggleChanged:(id)sender
+{
+    if (!self.card)
+        return;
+
+    NSMutableDictionary *config = at_config();
+    at_set_tweak_enabled(config, self.card.tweakID,
+                         self.card.toggle.state == NSControlStateValueOn);
+    if (!at_save(config))
+        at_log(@"could not save the config file");
+
+    [self refresh];
+}
+
+- (void)addFolders:(id)sender
+{
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.canChooseFiles = NO;
+    panel.canChooseDirectories = YES;
+    panel.allowsMultipleSelection = YES;
+    panel.canCreateDirectories = NO;
+    panel.prompt = @"Hide Contents";
+    panel.message = @"Choose folders whose contents should be left out of file search.";
+
+    NSWindow *window = self.pane.window;
+    if (window) {
+        [panel beginSheetModalForWindow:window
+                     completionHandler:^(NSModalResponse response) {
+            if (response == NSModalResponseOK)
+                [self addURLs:panel.URLs];
+        }];
+    } else if ([panel runModal] == NSModalResponseOK) {
+        [self addURLs:panel.URLs];
+    }
+}
+
+- (void)addURLs:(NSArray<NSURL *> *)urls
+{
+    NSMutableDictionary *config = at_config();
+    NSMutableArray *folders = [self mutableFoldersFromConfig:config];
+
+    for (NSURL *url in urls) {
+        NSString *path = url.path;
+        while (path.length > 1 && [path hasSuffix:@"/"])
+            path = [path substringToIndex:path.length - 1];
+        if (!path.length || [folders containsObject:path])
+            continue;
+        [folders addObject:path];
+    }
+
+    config[@"hiddenFolders"] = folders;
+    if (!at_save(config))
+        at_log(@"could not save the config file");
+    [self refresh];
+}
+
+- (void)removeFolder:(id)sender
+{
+    NSInteger index = ((NSButton *)sender).tag;
+    NSMutableDictionary *config = at_config();
+    NSMutableArray *folders = [self mutableFoldersFromConfig:config];
+
+    if (index < 0 || (NSUInteger)index >= folders.count)
+        return;
+
+    [folders removeObjectAtIndex:(NSUInteger)index];
+    config[@"hiddenFolders"] = folders;
+    if (!at_save(config))
+        at_log(@"could not save the config file");
+    [self refresh];
+}
+
+- (NSMutableArray *)mutableFoldersFromConfig:(NSDictionary *)config
+{
+    NSArray *folders = config[@"hiddenFolders"];
+    return [folders isKindOfClass:[NSArray class]] ? [folders mutableCopy]
+                                                   : [NSMutableArray array];
+}
+
+@end
+
 static ATCardView *at_make_depth_card(ATController *controller)
 {
     ATCardView *card = [[ATCardView alloc] initWithFrame:NSMakeRect(0, 0, 780, kCardCollapsedHeight)];
@@ -540,6 +763,62 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     return card;
 }
 
+static ATCardView *at_make_folder_card(ATFolderController *controller)
+{
+    ATCardView *card = [[ATCardView alloc] initWithFrame:NSMakeRect(0, 0, 780, kCardCollapsedHeight)];
+    card.tweakID = kHideContentsTweakID;
+    card.expandedHeight = kFolderCardHeight;
+
+    NSImageView *icon = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, 36, 36)];
+    icon.image = at_symbol(@"folder.badge.minus", 17, NSFontWeightMedium,
+                           [NSColor colorWithWhite:0.86 alpha:1.0]);
+    icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+    card.iconView = icon;
+
+    card.titleLabel = at_label(@"Hide Folder Contents", 13, at_primary(), YES);
+    card.descriptionLabel = at_label(@"Hides items inside chosen folders, not the folders.",
+                                     11, at_secondary(), NO);
+
+    NSSwitch *toggle = [[NSSwitch alloc] initWithFrame:NSMakeRect(0, 0, 38, 22)];
+    toggle.target = controller;
+    toggle.action = @selector(toggleChanged:);
+    toggle.toolTip = @"Turn this tweak on or off";
+    card.toggle = toggle;
+
+    card.folderHint = at_label(@"The folders themselves still appear.", 11, at_secondary(), NO);
+
+    NSButton *add = [NSButton buttonWithTitle:@"Add Folder…"
+                                       target:controller
+                                       action:@selector(addFolders:)];
+    add.bezelStyle = NSBezelStyleRounded;
+    add.controlSize = NSControlSizeSmall;
+    add.font = [NSFont systemFontOfSize:11];
+    add.toolTip = @"Choose a folder whose contents should stay out of file search";
+    card.addFolderButton = add;
+
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];
+    scroll.drawsBackground = NO;
+    scroll.hasVerticalScroller = YES;
+    scroll.autohidesScrollers = YES;
+    scroll.borderType = NSNoBorder;
+    card.folderScroll = scroll;
+
+    ATFlippedView *document = [[ATFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];
+    document.autoresizingMask = NSViewWidthSizable;
+    card.folderDocument = document;
+    scroll.documentView = document;
+
+    card.folderLabels = [NSMutableArray array];
+    card.folderRemoveButtons = [NSMutableArray array];
+
+    for (NSView *view in @[ icon, card.titleLabel, card.descriptionLabel, toggle,
+                            card.folderHint, add, scroll ])
+        [card addSubview:view];
+
+    controller.card = card;
+    return card;
+}
+
 /* MARK: - Tweaks pane */
 
 @implementation ATTweaksView
@@ -587,6 +866,11 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     self.panel = [[ATPanelView alloc] initWithFrame:NSZeroRect];
     self.card = at_make_depth_card(controller);
 
+    ATFolderController *folderController = [ATFolderController new];
+    folderController.pane = self;
+    self.folderController = folderController;
+    self.folderCard = at_make_folder_card(folderController);
+
     ATToggleController *revealController = [ATToggleController new];
     revealController.pane = self;
     self.revealController = revealController;
@@ -596,11 +880,13 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     [self addSubview:self.backdropTint];
     [self addSubview:self.panel];
     [self addSubview:self.card];
+    [self addSubview:self.folderCard];
     [self addSubview:self.revealCard];
     [self addSubview:title];
     [self addSubview:subtitle];
 
     [controller refresh];
+    [folderController refresh];
     [revealController refresh];
     return self;
 }
@@ -625,8 +911,10 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
 
     const CGFloat headerHeight = 46.0;
     const CGFloat headerGap = 22.0;
-    const CGFloat firstHeight = self.card.expanded ? kCardExpandedHeight : kCardCollapsedHeight;
-    const CGFloat panelHeight = firstHeight + kCardCollapsedHeight;
+    const CGFloat depthHeight = self.card.expanded ? kCardExpandedHeight : kCardCollapsedHeight;
+    const CGFloat folderHeight = self.folderCard.expanded ? self.folderCard.expandedHeight
+                                                         : kCardCollapsedHeight;
+    const CGFloat panelHeight = depthHeight + folderHeight + kCardCollapsedHeight;
     const CGFloat panelCentre = floor(NSHeight(self.bounds) * 0.385);
 
     CGFloat cardTop = floor(panelCentre - panelHeight / 2.0);
@@ -639,17 +927,22 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
     title.frame = NSMakeRect(left, top, column, 24);
     subtitle.frame = NSMakeRect(left, top + 26, column, 16);
 
-    self.card.frame = NSMakeRect(left, cardTop, column, firstHeight);
-    self.revealCard.frame = NSMakeRect(left, cardTop + firstHeight, column, kCardCollapsedHeight);
+    CGFloat y = cardTop;
+    self.card.frame = NSMakeRect(left, y, column, depthHeight);
+    y += depthHeight;
+    self.folderCard.frame = NSMakeRect(left, y, column, folderHeight);
+    y += folderHeight;
+    self.revealCard.frame = NSMakeRect(left, y, column, kCardCollapsedHeight);
 
     self.panel.frame = NSMakeRect(left, cardTop, column, panelHeight);
-    self.panel.dividerY = firstHeight;
+    self.panel.dividerYs = @[ @(depthHeight), @(depthHeight + folderHeight) ];
     [self.panel setNeedsDisplay:YES];
 }
 
 - (void)refresh
 {
     [self.controller refresh];
+    [self.folderController refresh];
     [self.revealController refresh];
 }
 
@@ -657,10 +950,10 @@ static ATCardView *at_make_reveal_card(ATToggleController *controller)
 {
     [self setNeedsLayout:YES];
     [self layoutSubtreeIfNeeded];
-    [self.card setNeedsLayout:YES];
-    [self.card layoutSubtreeIfNeeded];
-    [self.revealCard setNeedsLayout:YES];
-    [self.revealCard layoutSubtreeIfNeeded];
+    for (ATCardView *card in @[ self.card, self.folderCard, self.revealCard ]) {
+        [card setNeedsLayout:YES];
+        [card layoutSubtreeIfNeeded];
+    }
 }
 
 @end
