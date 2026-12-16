@@ -341,7 +341,10 @@ static NSImage *at_symbol(NSString *name, CGFloat size, NSFontWeight weight, NSC
 
 static const CGFloat kCardCollapsedHeight = 68.0;
 static const CGFloat kCardExpandedHeight = 112.0;
-static const CGFloat kFolderCardHeight = 202.0;
+static const CGFloat kFolderHeaderHeight = 96.0;
+static const CGFloat kFolderRowHeight = 24.0;
+static const CGFloat kFolderBottomPadding = 8.0;
+static const NSUInteger kFolderVisibleRows = 4;
 
 @implementation ATCardView
 
@@ -369,7 +372,7 @@ static const CGFloat kFolderCardHeight = 202.0;
 
     self.folderHint.hidden = !open;
     self.addFolderButton.hidden = !open;
-    self.folderScroll.hidden = !open;
+    self.folderScroll.hidden = !open || self.folders.count == 0;
 
     if (!open)
         return;
@@ -384,7 +387,9 @@ static const CGFloat kFolderCardHeight = 202.0;
     if (self.folderScroll) {
         self.folderHint.frame = NSMakeRect(64, 72, width - 64 - 16 - 112, 15);
         self.addFolderButton.frame = NSMakeRect(width - 16 - 104, 66, 104, 24);
-        self.folderScroll.frame = NSMakeRect(64, 96, width - 64 - 16, 98);
+        CGFloat listHeight = self.expandedHeight - kFolderHeaderHeight - kFolderBottomPadding;
+        self.folderScroll.frame = NSMakeRect(64, kFolderHeaderHeight,
+                                             width - 64 - 16, MAX(0, listHeight));
         [self layoutFolderRows];
     }
 }
@@ -397,13 +402,12 @@ static const CGFloat kFolderCardHeight = 202.0;
     if (docWidth < 80)
         docWidth = MAX(80, NSWidth(self.bounds) - 64 - 16 - 2);
 
-    const CGFloat rowHeight = 24.0;
     const NSUInteger rows = MAX(self.folderLabels.count, (NSUInteger)1);
-    self.folderDocument.frame = NSMakeRect(0, 0, docWidth, rows * rowHeight);
+    self.folderDocument.frame = NSMakeRect(0, 0, docWidth, rows * kFolderRowHeight);
 
     for (NSUInteger i = 0; i < self.folderLabels.count; i++) {
-        self.folderLabels[i].frame = NSMakeRect(0, i * rowHeight + 4, docWidth - 30, 16);
-        self.folderRemoveButtons[i].frame = NSMakeRect(docWidth - 24, i * rowHeight + 1, 22, 22);
+        self.folderLabels[i].frame = NSMakeRect(0, i * kFolderRowHeight + 4, docWidth - 30, 16);
+        self.folderRemoveButtons[i].frame = NSMakeRect(docWidth - 24, i * kFolderRowHeight + 1, 22, 22);
     }
 }
 
@@ -411,19 +415,15 @@ static const CGFloat kFolderCardHeight = 202.0;
 {
     self.folders = folders ?: @[];
 
+    NSUInteger visibleRows = MIN(self.folders.count, kFolderVisibleRows);
+    self.expandedHeight = self.folders.count == 0
+        ? kFolderHeaderHeight
+        : kFolderHeaderHeight + visibleRows * kFolderRowHeight + kFolderBottomPadding;
+
     for (NSView *view in [self.folderDocument.subviews copy])
         [view removeFromSuperview];
     [self.folderLabels removeAllObjects];
     [self.folderRemoveButtons removeAllObjects];
-
-    if (self.folders.count == 0) {
-        NSTextField *empty = at_label(@"No folders added yet.", 11, at_secondary(), NO);
-        empty.frame = NSMakeRect(0, 4, 300, 16);
-        empty.autoresizingMask = NSViewWidthSizable;
-        [self.folderDocument addSubview:empty];
-        [self layoutFolderRows];
-        return;
-    }
 
     for (NSUInteger i = 0; i < self.folders.count; i++) {
         NSString *path = self.folders[i];
@@ -767,7 +767,7 @@ static ATCardView *at_make_folder_card(ATFolderController *controller)
 {
     ATCardView *card = [[ATCardView alloc] initWithFrame:NSMakeRect(0, 0, 780, kCardCollapsedHeight)];
     card.tweakID = kHideContentsTweakID;
-    card.expandedHeight = kFolderCardHeight;
+    card.expandedHeight = kFolderHeaderHeight;
 
     NSImageView *icon = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, 36, 36)];
     icon.image = at_symbol(@"folder.badge.minus", 17, NSFontWeightMedium,
