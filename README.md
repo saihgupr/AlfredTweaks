@@ -1,4 +1,4 @@
-# AlfredTweaks
+# <sup><img src="assets/icon.png" width="48" height="48" align="middle" alt="AlfredTweaks" /></sup> AlfredTweaks
 
 Small tweaks for [Alfred](https://www.alfredapp.com) that add a **Tweaks** tab to Alfred Preferences, just below Advanced. Each tweak has its own switch and starts off, so a fresh install leaves Alfred's results alone until you turn one on.
 
