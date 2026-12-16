@@ -8,6 +8,10 @@ Small tweaks for [Alfred](https://www.alfredapp.com) that add a **Tweaks** tab t
 
 Unofficial and not affiliated with Running with Crayons Ltd. Apple Silicon, macOS 12 or later, Alfred 6.
 
+<p align="center">
+  <img src="assets/tweaks-pane.jpg" width="900" alt="Alfred Preferences with the Tweaks tab open below Advanced, showing the three tweak cards" />
+</p>
+
 ## Tweaks
 
 ### File Search Depth Filter
