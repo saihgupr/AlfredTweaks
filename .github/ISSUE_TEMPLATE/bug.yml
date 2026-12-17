@@ -1,0 +1,65 @@
+name: Bug
+description: Something a tweak broke or doesn't do right.
+labels: [bug]
+body:
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Already reported?
+      options:
+        - label: I searched open and closed issues and this bug isn't there yet
+          required: true
+        - label: It still happens on the latest AlfredTweaks and Alfred 6
+          required: true
+  - type: dropdown
+    id: tweak
+    attributes:
+      label: Which tweak?
+      multiple: true
+      options:
+        - File Search Depth Filter
+        - Hide Folder Contents
+        - Finder Path in ⌘ Subtitle
+        - Tweaks tab in Alfred Preferences
+        - Installing, updating or restoring
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: Screenshot or recording
+      description: Drag it in here.
+  - type: textarea
+    id: config
+    attributes:
+      label: Config
+      description: Paste ~/.config/alfred-depth-filter.json. Remove any folder paths you would rather not share.
+      render: json
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Set debugLog to true, run the search again, and paste the last relevant lines from /tmp/alfred-depth-filter.log or /tmp/alfred-tweaks-ui.log.
+      render: shell
+  - type: input
+    id: versions
+    attributes:
+      label: Alfred and macOS versions
+      placeholder: Alfred 6.0.2, macOS 26.1
+    validations:
+      required: true
+  - type: checkboxes
+    id: permissions
+    attributes:
+      label: Permissions
+      options:
+        - label: Accessibility and Full Disk Access are granted to the installed Alfred
+        - label: I ran scripts/install.sh again after the last Alfred update

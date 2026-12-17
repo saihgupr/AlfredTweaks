@@ -1,0 +1,35 @@
+name: Feature request
+description: A tweak you'd like to see. If someone already asked for it, give theirs a thumbs-up instead.
+labels: [enhancement]
+body:
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Already asked?
+      options:
+        - label: I searched open and closed issues and nobody has asked for this yet
+          required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: The change, in a sentence or two.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What it fixes or makes better for you.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference
+      description: Screenshots or recordings of what it should look like, from Alfred, another app or a mockup.
+  - type: textarea
+    id: knock-on
+    attributes:
+      label: Knock-on effects
+      description: What else it would affect, and anything that might need changing in Alfred or the config.

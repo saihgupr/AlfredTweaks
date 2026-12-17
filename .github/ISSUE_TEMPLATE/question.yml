@@ -1,0 +1,21 @@
+name: Question
+description: Ask about installing, configuring or using AlfredTweaks.
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What would you like to know or clarify?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What you tried, the relevant part of ~/.config/alfred-depth-filter.json, and any lines from /tmp/alfred-depth-filter.log or /tmp/alfred-tweaks-ui.log.
+  - type: input
+    id: versions
+    attributes:
+      label: Alfred and macOS versions
+      placeholder: Alfred 6.0.2, macOS 26.1
